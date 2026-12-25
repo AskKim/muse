@@ -1,0 +1,317 @@
+/**
+ * @license
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * PART 1 — FOR HUMANS: The backup, install and shortcuts panel: cloud folders, peer sync, install prompts, the APK offer, the health library and the shortcut list.
+ * PART 2 — FOR AI / DEVELOPERS: IMP-597; the bindings slice this panel reads is its props type.
+ */
+
+import {
+  ArrowLeftRight,
+  ChevronDown,
+  ChevronUp,
+  ExternalLink,
+  FolderSync,
+  HeartPulse,
+  HelpCircle,
+  Smartphone,
+} from 'lucide-react';
+import { useState } from 'react';
+
+import { isAppRouteEnabled } from '@app/ModuleHider';
+import { isDesktopTauriShell } from '@engine/bridge/desktopBridgeAdapter';
+import {
+  ANDROID_INSTALL_MENU_LINE,
+  ANDROID_INSTALL_PROMPT_LINE,
+  InstallTapNotice,
+} from '../InstallTapNotice';
+
+import { DesktopSandboxSection } from './DesktopSandboxSection';
+import { buildBackupInstallShortcutsLabels } from './settingsSyncTypes';
+import type { SettingsSyncBindings } from './useSettingsSyncBindings';
+
+type BackupInstallShortcutsSectionProps = Pick<
+  SettingsSyncBindings,
+  | 'baseId'
+  | 'canPromptInstall'
+  | 'cloudFoldersEnabled'
+  | 'onOpenHealthReference'
+  | 'onOpenImportExportHub'
+  | 'openAndroidReleases'
+  | 'peerSyncModuleEnabled'
+  | 'promptInstall'
+  | 'smartInstallEnv'
+  | 'snapshot'
+  | 'subunitOpen'
+  | 'toggleSubunit'
+  | 'totalVaultCount'
+> & { externalLinkNotice?: string | null };
+
+export function BackupInstallShortcutsSection(props: BackupInstallShortcutsSectionProps) {
+  const { baseId, canPromptInstall, cloudFoldersEnabled, externalLinkNotice, onOpenHealthReference, onOpenImportExportHub, openAndroidReleases, peerSyncModuleEnabled, promptInstall, smartInstallEnv, snapshot, subunitOpen, toggleSubunit, totalVaultCount } = props;
+  const desktopTauriShell = isDesktopTauriShell();
+  const [tapLine, setTapLine] = useState<string | null>(null);
+  const shortcutEntries: ReadonlyArray<{ key: string; label: string; route?: string }> = [
+    { key: 'H', label: 'All Species Home', route: 'home' },
+    { key: 'D', label: 'Species Dashboard', route: 'dashboard' },
+    { key: 'R', label: 'Herd Registry', route: 'herd' },
+    { key: 'B', label: 'Breeding Record', route: 'breeding' },
+    { key: 'P', label: 'Pedigree Explorer', route: 'pedigree' },
+    { key: 'G', label: "Judge's Notebook", route: 'judge' },
+    { key: 'O', label: 'Reports', route: 'reports' },
+    { key: 'I', label: 'Import/Export', route: 'importExport' },
+    { key: 'S', label: 'Settings', route: 'settings' },
+    { key: '?', label: 'Shortcuts Help' },
+  ];
+  const visibleShortcutEntries = shortcutEntries.filter(
+    (entry) => entry.route === undefined || isAppRouteEnabled(entry.route)
+  );
+  const hasBackupHub = Boolean(onOpenImportExportHub);
+  const hasSync = peerSyncModuleEnabled || cloudFoldersEnabled;
+  const hasInstall = smartInstallEnv.kind !== 'hidden' && !desktopTauriShell;
+  const hasShortcuts = visibleShortcutEntries.length > 0;
+  const hasHealth = isAppRouteEnabled('healthReference') && Boolean(onOpenHealthReference);
+  const sectionLabels = buildBackupInstallShortcutsLabels({
+    hasBackupHub,
+    hasSync,
+    hasInstall,
+    hasShortcuts,
+    hasHealth,
+  });
+
+  return (
+    <>
+            <section
+              id={`${baseId}-section-backup_install_shortcuts`}
+              aria-labelledby={`${baseId}-heading-backup_install_shortcuts`}
+              className="scroll-mt-4 bg-[var(--workspace-surface)] border border-[var(--workspace-border)] rounded-3xl p-5 sm:p-6 space-y-5 shadow-xs"
+            >
+              <button
+                type="button"
+                aria-expanded={subunitOpen.backup_install_shortcuts}
+                aria-controls={`${baseId}-panel-backup_install_shortcuts`}
+                onClick={() => toggleSubunit('backup_install_shortcuts')}
+                className="w-full text-left flex items-start justify-between gap-3 group"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2
+                      id={`${baseId}-heading-backup_install_shortcuts`}
+                      className="font-display text-lg font-bold text-[var(--workspace-ink)] flex items-center gap-2"
+                    >
+                      <FolderSync className="w-4 h-4 text-[var(--workspace-sage)] shrink-0" aria-hidden="true" />
+                      <span>{sectionLabels.heading}</span>
+                    </h2>
+                    <span className="font-mono text-[11px] tabular-nums text-[var(--workspace-muted)]">
+                      {totalVaultCount} Backup {totalVaultCount === 1 ? 'Copy' : 'Copies'}
+                      {hasInstall ? ' · Install available' : ''} · {visibleShortcutEntries.length} shortcuts
+                    </span>
+                  </div>
+                  <p className="text-xs text-[var(--workspace-muted)] mt-0.5">
+                    {sectionLabels.subtitle}
+                  </p>
+                </div>
+                <span className="inline-flex items-center shrink-0 text-[var(--workspace-muted)] group-hover:text-[var(--workspace-ink)] pt-1">
+                  {subunitOpen.backup_install_shortcuts ? (
+                    <ChevronUp className="w-4 h-4" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4" aria-hidden="true" />
+                  )}
+                </span>
+              </button>
+
+              {subunitOpen.backup_install_shortcuts && (
+                <div
+                  id={`${baseId}-panel-backup_install_shortcuts`}
+                  className="space-y-5 pt-4 border-t border-[var(--workspace-border)]"
+                >
+                  {/* Subsection A: Backup / Sync / Health library, named only for present modules */}
+                  {sectionLabels.libraryHeading && (
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--workspace-muted)]">
+                        {sectionLabels.libraryHeading}
+                      </h3>
+                      <span className="font-mono text-[11px] text-[var(--workspace-muted)]">
+                        {totalVaultCount} local Backup {totalVaultCount === 1 ? 'Copy' : 'Copies'}
+                      </span>
+                    </div>
+
+                    {/* Multi-Device Sync Preview Notice */}
+                    {(peerSyncModuleEnabled || cloudFoldersEnabled) && (
+                    <div className="p-3.5 rounded-2xl border border-[var(--workspace-terracotta)]/40 bg-[var(--workspace-terracotta-tint)]/40 space-y-1.5 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="font-semibold text-[var(--workspace-ink)] flex items-center gap-1.5">
+                          <FolderSync className="w-3.5 h-3.5 text-[var(--workspace-terracotta)]" aria-hidden="true" />
+                          <span>Peer Sync &amp; Cloud Folders (Preview)</span>
+                        </div>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-[var(--workspace-terracotta-tint)] text-[var(--workspace-terracotta)] border border-[var(--workspace-terracotta)]/50">
+                          Experimental
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[var(--workspace-muted)] leading-relaxed">
+                        Direct peer delta syncing and cloud folder previews are experimental. For reliable cross-device transfers today, export a full <strong>.ZIP</strong> or <strong>.JSON</strong> backup in the Hub.
+                      </p>
+                    </div>
+                    )}
+
+                    <div className="flex flex-wrap gap-2">
+                      {onOpenImportExportHub && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenImportExportHub('backup')}
+                          className="min-h-[44px] px-3.5 py-1.5 rounded-xl bg-[var(--workspace-sage)] text-[var(--workspace-on-sage)] text-xs font-semibold inline-flex items-center gap-1.5 hover:opacity-95"
+                        >
+                          <ArrowLeftRight className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Open Import/Export</span>
+                        </button>
+                      )}
+                      {isAppRouteEnabled('healthReference') && onOpenHealthReference && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenHealthReference('all')}
+                          className="min-h-[44px] px-3.5 py-1.5 rounded-xl border border-[var(--workspace-border)] bg-[var(--workspace-canvas)] hover:bg-[var(--workspace-subtle)] text-xs font-semibold text-[var(--workspace-ink)] inline-flex items-center gap-1.5"
+                        >
+                          <HeartPulse className="w-3.5 h-3.5 text-[var(--workspace-sage)]" aria-hidden="true" />
+                          <span>Health Wikis &amp; Vet PDFs</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  )}
+
+                  {/* Subsection B: Smart Home Screen Install Card */}
+                  {hasInstall && (
+                    <div className="pt-4 border-t border-[var(--workspace-border)] space-y-3 text-xs">
+                      <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--workspace-muted)]">
+                        Install app
+                      </h3>
+
+                      <div className="p-4 rounded-2xl bg-[var(--workspace-canvas)] border border-[var(--workspace-border)] space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 font-semibold text-[var(--workspace-ink)]">
+                            <Smartphone className="w-4 h-4 text-[var(--workspace-sage)] shrink-0" aria-hidden="true" />
+                            <span>Install app to Home Screen</span>
+                          </div>
+                          {smartInstallEnv.kind === 'chromium' && canPromptInstall && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setTapLine(ANDROID_INSTALL_PROMPT_LINE);
+                                void promptInstall();
+                              }}
+                              className="min-h-[44px] px-3.5 py-1.5 rounded-xl bg-[var(--workspace-sage)] text-[var(--workspace-on-sage)] text-[11px] font-semibold whitespace-nowrap hover:opacity-95 shadow-2xs"
+                            >
+                              Install app
+                            </button>
+                          )}
+                        </div>
+
+                        {smartInstallEnv.kind === 'chromium' && (
+                          <p className="text-[11px] text-[var(--workspace-muted)] leading-relaxed">
+                            {canPromptInstall
+                              ? ANDROID_INSTALL_PROMPT_LINE
+                              : ANDROID_INSTALL_MENU_LINE}
+                          </p>
+                        )}
+
+                        {smartInstallEnv.kind === 'safari' && (
+                          <div className="p-3 rounded-xl bg-[var(--workspace-surface)] border border-[var(--workspace-border)] space-y-1.5 text-[11px] text-[var(--workspace-muted)]">
+                            <div className="font-semibold text-[var(--workspace-ink)]">
+                              {smartInstallEnv.isIos ? 'Safari on iPhone / iPad:' : 'Safari on macOS:'}
+                            </div>
+                            {smartInstallEnv.isIos ? (
+                              <ol className="list-decimal list-inside space-y-1 leading-relaxed">
+                                <li>Tap the <strong className="text-[var(--workspace-ink)]">Share</strong> icon in the Safari toolbar.</li>
+                                <li>Scroll and choose <strong className="text-[var(--workspace-ink)]">Add to Home Screen</strong>.</li>
+                                <li>Open it from the Home Screen icon. It works offline and helps Safari keep your herd.</li>
+                              </ol>
+                            ) : (
+                              <ol className="list-decimal list-inside space-y-1 leading-relaxed">
+                                <li>Choose <strong className="text-[var(--workspace-ink)]">File &rarr; Add to Dock</strong>.</li>
+                                <li>Launch from your Dock for a standalone offline app window.</li>
+                              </ol>
+                            )}
+                          </div>
+                        )}
+
+                        {smartInstallEnv.kind === 'unsupported' && (
+                          <div className="p-3 rounded-xl bg-[var(--workspace-surface)] border border-[var(--workspace-border)] space-y-1 text-[11px] text-[var(--workspace-muted)]">
+                            <div className="font-semibold text-[var(--workspace-ink)]">{smartInstallEnv.reason}</div>
+                            <p>{smartInstallEnv.suggestion}</p>
+                          </div>
+                        )}
+
+                        {tapLine && (
+                          <InstallTapNotice line={tapLine} onDismiss={() => setTapLine(null)} />
+                        )}
+
+                        {smartInstallEnv.isAndroid && (
+                          <div className="pt-2 border-t border-[var(--workspace-border)] flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-[11px] text-[var(--workspace-muted)]">
+                              Prefer native Android? No APK ships with this build — install the web
+                              app above, or build one from the workflow.
+                            </span>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                disabled
+                                className="min-h-[44px] px-3 py-1 rounded-xl border border-[var(--workspace-border)] text-[11px] font-semibold inline-flex items-center gap-1.5 opacity-60 cursor-not-allowed"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                                <span>Android APK — not ready</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={openAndroidReleases}
+                                className="inline-flex min-h-[44px] items-center text-[11px] font-medium text-[var(--workspace-muted)] underline"
+                              >
+                                See release builds
+                              </button>
+                            </div>
+                            {externalLinkNotice && (
+                              <p role="alert" className="w-full text-[11px] text-[var(--workspace-terracotta)]">
+                                {externalLinkNotice}
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {desktopTauriShell && <DesktopSandboxSection />}
+
+                  {/* Subsection C: Keyboard Navigation Shortcuts */}
+                  <div className="pt-4 border-t border-[var(--workspace-border)] space-y-2.5 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--workspace-muted)] flex items-center gap-1.5">
+                        <HelpCircle className="w-3.5 h-3.5 text-[var(--workspace-sage)]" aria-hidden="true" />
+                        <span>Keyboard Navigation Shortcuts</span>
+                      </h3>
+                      <span className="text-[11px] text-[var(--workspace-muted)]">
+                        Active when not editing fields
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      {visibleShortcutEntries.map((item) => (
+                        <div
+                          key={item.key}
+                          className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl bg-[var(--workspace-canvas)] border border-[var(--workspace-border)]"
+                        >
+                          <span className="text-[11px] text-[var(--workspace-ink)] font-medium truncate">
+                            {item.label}
+                          </span>
+                          <kbd className="px-1.5 py-0.5 rounded bg-[var(--workspace-surface)] border border-[var(--workspace-border)] font-mono text-[10px] font-semibold shrink-0">
+                            {item.key}
+                          </kbd>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </section>
+    </>
+  );
+}

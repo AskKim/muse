@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <!-- Seventeen indexable URLs: the landing page plus one prerendered page per deep-linkable screen
+       (`dist/<name>/index.html`). The `?route=` form is the app's permanent alias, not a second
+       page: it canonicalises to the path, so it is deliberately absent from this list.
+       `lastmod` is the deployment date, which is the last time these URLs' content changed;
+       changefreq and priority are omitted because search engines ignore both. -->
+  <url>
+    <loc>%SITE_URL%</loc>
+    <lastmod>%SITE_LASTMOD%</lastmod>
+  </url>
+  <url>
+    <loc>%SITE_URL%dashboard/</loc>
+    <lastmod>%SITE_LASTMOD%</lastmod>
+  </url>
+  <url>
+    <loc>%SITE_URL%herd/</loc>
+    <lastmod>%SITE_LASTMOD%</lastmod>
+  </url>
+  <url>
+    <loc>%SITE_URL%bench/</loc>
+    <lastmod>%SITE_LASTMOD%</lastmod>
+  </url>
+  <url>
+    <loc>%SITE_URL%breeding/</loc>
+    <lastmod>%SITE_LASTMOD%</lastmod>
+  </url>
+  <url>
+    <loc>%SITE_URL%growth/</loc>
+    <lastmod>%SITE_LASTMOD%</lastmod>
+  </url>
+  <url>
+    <loc>%SITE_URL%tasks/</loc>
+    <lastmod>%SITE_LASTMOD%</lastmod>
+  </url>
+  <url>
+    <loc>%SITE_URL%shows/</loc>
+    <lastmod>%SITE_LASTMOD%</lastmod>
+  </url>
+  <url>
+    <loc>%SITE_URL%e-legs/</loc>
+    <lastmod>%SITE_LASTMOD%</lastmod>
+  </url>
+  <url>
+    <loc>%SITE_URL%calendar/</loc>
+    <lastmod>%SITE_LASTMOD%</lastmod>
+  </url>
+  <url>
+    <loc>%SITE_URL%pedigree/</loc>
+    <lastmod>%SITE_LASTMOD%</lastmod>
+  </url>
+  <url>
+    <loc>%SITE_URL%economics/</loc>
+    <lastmod>%SITE_LASTMOD%</lastmod>
+  </url>
+  <url>
+    <loc>%SITE_URL%reports/</loc>
+    <lastmod>%SITE_LASTMOD%</lastmod>
+  </url>
+  <url>
+    <loc>%SITE_URL%memo/</loc>
+    <lastmod>%SITE_LASTMOD%</lastmod>
+  </url>
+  <url>
+    <loc>%SITE_URL%journal/</loc>
+    <lastmod>%SITE_LASTMOD%</lastmod>
+  </url>
+  <url>
+    <loc>%SITE_URL%import-export/</loc>
+    <lastmod>%SITE_LASTMOD%</lastmod>
+  </url>
+  <url>
+    <loc>%SITE_URL%settings/</loc>
+    <lastmod>%SITE_LASTMOD%</lastmod>
+  </url>
+</urlset>

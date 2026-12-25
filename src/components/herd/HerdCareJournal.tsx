@@ -1,0 +1,747 @@
+/**
+ * @license
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * PART 1 — FOR HUMANS: The care and show-leg journal on an animal's page — the weight chart, the
+ * form for logging a weight or a vet visit, and the history of entries with their delete buttons.
+ * PART 2 — FOR AI / DEVELOPERS:
+ *
+ * Section extracted verbatim from `HerdScreen.tsx` on 2026-12-02. The screen still owns the log-form
+ * state, the submit lock and the handlers; this module only renders the section, so its props carry
+ * the exact names the JSX already used and the markup is unchanged apart from its indentation.
+ */
+import type React from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Award, Edit3, HeartPulse, Loader2, Plus, Trash2, TrendingUp } from 'lucide-react';
+import { isAppRouteEnabled } from '@app/ModuleHider';
+import type { Animal, CareLog, CareLogType, UltrasoundResult, WeightUnit } from '../../domain/models';
+import { formatLegCount } from '../../domain/showResults';
+import { ActionNotice } from '../ActionNotice';
+import { SaveFailureNotice } from '../SaveFailureNotice';
+import {
+  CARE_LOG_TYPES,
+  ULTRASOUND_RESULTS,
+  addDaysIso,
+  formatReadableDate,
+  formatWeight,
+  recordDateRefusalMessage,
+  resolveSpeciesWeightUnit,
+  todayDateIso,
+} from '../../domain/models';
+import {
+  getWeightInputError,
+  getWeightInputMeta,
+  parseWeightInputToGrams,
+} from '../../domain/models/weightInput';
+import { WeightField } from '../WeightUnitSelect';
+import { useActionNotice } from '@utils/useActionNotice';
+import { localSaveNotice } from '../../app/localSaveNotice';
+import { useAsyncSubmitLock } from '@utils/useAsyncSubmitLock';
+import { WeightTrendSvg } from './WeightTrendSvg';
+import {
+  formatBodyConditionScore,
+  OLD_BODY_CONDITION_NOTE,
+  resolveBodyConditionScale,
+} from '../../domain/bodyConditionScale';
+
+const CARE_FIELD_LABEL_CLASS = 'block text-xs font-medium text-[var(--workspace-muted)] mb-1';
+
+export type ShowLegRecordResult =
+  | { ok: true; legCount: number }
+  | { ok: false; reason: string };
+
+interface HerdCareJournalProps {
+  activeAnimal: Animal;
+  activeAnimalLogs: CareLog[];
+  weightPoints: CareLog[];
+  effectiveWeightUnit: ReturnType<typeof resolveSpeciesWeightUnit>;
+  showLogForm: boolean;
+  setShowLogForm: React.Dispatch<React.SetStateAction<boolean>>;
+  logType: CareLogType;
+  setLogType: React.Dispatch<React.SetStateAction<CareLogType>>;
+  logDateIso: string;
+  setLogDateIso: React.Dispatch<React.SetStateAction<string>>;
+  logWeightInput: string;
+  setLogWeightInput: React.Dispatch<React.SetStateAction<string>>;
+  logWeightUnit?: WeightUnit;
+  setLogWeightUnit?: React.Dispatch<React.SetStateAction<WeightUnit>>;
+  logTitle: string;
+  setLogTitle: React.Dispatch<React.SetStateAction<string>>;
+  currentLegCount: number;
+  onRecordShowLeg: () => Promise<ShowLegRecordResult>;
+  logNotes: string;
+  setLogNotes: React.Dispatch<React.SetStateAction<string>>;
+  logMedicationName: string;
+  setLogMedicationName: React.Dispatch<React.SetStateAction<string>>;
+  logDosage: string;
+  setLogDosage: React.Dispatch<React.SetStateAction<string>>;
+  logAdministrationRoute: string;
+  setLogAdministrationRoute: React.Dispatch<React.SetStateAction<string>>;
+  logWithdrawalDays: string;
+  setLogWithdrawalDays: React.Dispatch<React.SetStateAction<string>>;
+  logBodyConditionScore: string;
+  setLogBodyConditionScore: React.Dispatch<React.SetStateAction<string>>;
+  logFamachaScore: string;
+  setLogFamachaScore: React.Dispatch<React.SetStateAction<string>>;
+  editingCareLogId?: string | null;
+  onEditCareLog?: (log: CareLog) => void;
+  logFecalEggCount: string;
+  setLogFecalEggCount: React.Dispatch<React.SetStateAction<string>>;
+  logUltrasoundResult: UltrasoundResult;
+  setLogUltrasoundResult: React.Dispatch<React.SetStateAction<UltrasoundResult>>;
+  logUltrasoundFetalCount: string;
+  setLogUltrasoundFetalCount: React.Dispatch<React.SetStateAction<string>>;
+  careLogSubmitLock: ReturnType<typeof useAsyncSubmitLock>;
+  resetLogFields: () => void;
+  submitCareLog: (event: React.FormEvent) => Promise<void>;
+  visibleCareLogCount: number;
+  setVisibleCareLogCount: React.Dispatch<React.SetStateAction<number>>;
+  onDeleteCareLog: (id: string) => void;
+  onCompareGrowthForAnimals?: (animalIds: string[]) => void;
+  onOpenHealthReference?: (section?: 'all' | 'wikis' | 'pdfs') => void;
+}
+
+export function HerdCareJournal({
+  activeAnimal,
+  activeAnimalLogs,
+  weightPoints,
+  effectiveWeightUnit,
+  showLogForm,
+  setShowLogForm,
+  logType,
+  setLogType,
+  logDateIso,
+  setLogDateIso,
+  logWeightInput,
+  setLogWeightInput,
+  logWeightUnit,
+  setLogWeightUnit,
+  logTitle,
+  setLogTitle,
+  currentLegCount,
+  onRecordShowLeg,
+  logNotes,
+  setLogNotes,
+  logMedicationName,
+  setLogMedicationName,
+  logDosage,
+  setLogDosage,
+  logAdministrationRoute,
+  setLogAdministrationRoute,
+  logWithdrawalDays,
+  setLogWithdrawalDays,
+  logBodyConditionScore,
+  setLogBodyConditionScore,
+  logFamachaScore,
+  setLogFamachaScore,
+  editingCareLogId = null,
+  onEditCareLog,
+  logFecalEggCount,
+  setLogFecalEggCount,
+  logUltrasoundResult,
+  setLogUltrasoundResult,
+  logUltrasoundFetalCount,
+  setLogUltrasoundFetalCount,
+  careLogSubmitLock,
+  resetLogFields,
+  submitCareLog,
+  visibleCareLogCount,
+  setVisibleCareLogCount,
+  onDeleteCareLog,
+  onCompareGrowthForAnimals,
+  onOpenHealthReference,
+}: HerdCareJournalProps) {
+  const [pendingDeleteLogId, setPendingDeleteLogId] = useState<string | null>(null);
+  // A weigh-in is the weight. A blank box, "7lb", "-1" or "abc" reads as no number, and a row
+  // with no weight is a record the growth chart can never place: refuse it here, in words, and
+  // leave every typed entry in place. Nothing is written until a number the app can read arrives.
+  const [weightRefusal, setWeightRefusal] = useState(false);
+  const [dateRefusal, setDateRefusal] = useState<string | null>(null);
+  const dateInputRef = useRef<HTMLInputElement | null>(null);
+  const weightInputRef = useRef<HTMLInputElement | null>(null);
+  const [fallbackWeightUnit, setFallbackWeightUnit] = useState<WeightUnit>(effectiveWeightUnit);
+  const activeWeightUnit = logWeightUnit ?? fallbackWeightUnit;
+  const activeWeightMeta = getWeightInputMeta(activeWeightUnit);
+  const weightInputError = getWeightInputError(logWeightInput, activeWeightUnit);
+  const showLegSubmitLock = useAsyncSubmitLock({ postSettleCooldownMs: 250 });
+  const showLegNotice = useActionNotice({ paused: showLegSubmitLock.isSubmitting });
+  const dismissShowLegNotice = showLegNotice.dismiss;
+  useEffect(() => {
+    if (!showLogForm) dismissShowLegNotice();
+  }, [showLogForm, dismissShowLegNotice]);
+  useEffect(() => {
+    dismissShowLegNotice();
+  }, [activeAnimal.id, dismissShowLegNotice]);
+  const recordCareJournalShowLeg = async () => {
+    const result = await showLegSubmitLock.runLocked(() => onRecordShowLeg());
+    if (result.skipped || !result.value) return;
+    if (result.value.ok) {
+      const count = result.value.legCount;
+      showLegNotice.showSuccess(
+        `${localSaveNotice('Show leg recorded.', 'Show leg saved on this device only. Not sent.')} ${activeAnimal.name} now has ${formatLegCount(count)}.`
+      );
+    } else {
+      showLegNotice.showError(result.value.reason);
+    }
+  };
+  // The heading counts the journal entries this panel holds. A spreadsheet weight sits on the
+  // animal with no date, so it is no entry and is not claimed by this number.
+  const journalEntryLabel = `${activeAnimalLogs.length} ${
+    activeAnimalLogs.length === 1 ? 'entry' : 'entries'
+  }`;
+  const showsEnabled = isAppRouteEnabled('shows');
+  const careLogTypes = showsEnabled
+    ? CARE_LOG_TYPES
+    : CARE_LOG_TYPES.filter((type) => type !== 'Show / Leg');
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <h3 className="text-sm font-semibold">
+            {showsEnabled ? 'Weights, Show Legs & Care Journal' : 'Weights & Care Journal'} (
+            {journalEntryLabel})
+          </h3>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {isAppRouteEnabled('healthReference') && onOpenHealthReference && (
+            <button
+              type="button"
+              onClick={() => onOpenHealthReference('all')}
+              className="min-h-[44px] px-3 py-1.5 rounded-lg border border-[var(--workspace-border)] text-xs font-medium hover:bg-[var(--workspace-subtle)] inline-flex items-center gap-1 whitespace-nowrap"
+            >
+              <HeartPulse className="w-3.5 h-3.5 text-[var(--workspace-sage)]" aria-hidden="true" />
+              Health Wikis &amp; Vet PDFs
+            </button>
+          )}
+          {isAppRouteEnabled('growth') && onCompareGrowthForAnimals && (
+            <button
+              type="button"
+              onClick={() => onCompareGrowthForAnimals([activeAnimal.id])}
+              className="min-h-[44px] px-3 py-1.5 rounded-lg border border-[var(--workspace-border)] text-xs font-medium hover:bg-[var(--workspace-subtle)] inline-flex items-center gap-1 whitespace-nowrap"
+            >
+              <TrendingUp className="w-3.5 h-3.5 text-[var(--workspace-sage)]" aria-hidden="true" />
+              Growth Chart
+            </button>
+          )}
+          <button
+            type="button"
+            aria-expanded={showLogForm}
+            onClick={() => {
+              setWeightRefusal(false);
+              setDateRefusal(null);
+              if (showLogForm || editingCareLogId) resetLogFields();
+              setShowLogForm((v) => !v);
+            }}
+            className="min-h-[44px] px-3 py-1.5 rounded-lg border border-[var(--workspace-border)] text-xs font-medium hover:bg-[var(--workspace-subtle)] inline-flex items-center gap-1 whitespace-nowrap"
+          >
+            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+            Log weight or care
+          </button>
+        </div>
+      </div>
+
+      {isAppRouteEnabled('growth') && weightPoints.length >= 2 && (
+        <WeightTrendSvg points={weightPoints} unit={effectiveWeightUnit} />
+      )}
+
+      {showLogForm && (
+        <form
+          noValidate
+          onSubmit={(event) => {
+            const dateMessage = recordDateRefusalMessage(logDateIso, activeAnimal.birthDateIso);
+            if (dateMessage) {
+              event.preventDefault();
+              setDateRefusal(dateMessage);
+              dateInputRef.current?.focus();
+              return;
+            }
+            if (
+              logType === 'Weight Check' &&
+              (weightInputError !== null ||
+                parseWeightInputToGrams(logWeightInput, activeWeightUnit) <= 0)
+            ) {
+              event.preventDefault();
+              setWeightRefusal(true);
+              weightInputRef.current?.focus();
+              return;
+            }
+            void submitCareLog(event);
+          }}
+          className="p-1 sm:p-4 rounded-xl bg-[var(--workspace-canvas)] border border-[var(--workspace-border)] space-y-3 text-xs"
+        >
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+            <label className={CARE_FIELD_LABEL_CLASS}>
+              Care or weight log entry type
+              <select
+                value={logType}
+                onChange={(e) => setLogType(e.target.value as CareLogType)}
+                className="block w-full min-h-[44px] px-2.5 py-1 rounded-lg bg-[var(--workspace-surface)] border border-[var(--workspace-border)]"
+              >
+                {careLogTypes.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div>
+              <label htmlFor="care-log-date" className={CARE_FIELD_LABEL_CLASS}>
+                Entry date
+              </label>
+              {/* A weight or care note cannot predate the animal or be in the future: a weigh-in the
+                  growth chart can never place is refused in words, with the caret on this row. */}
+              <input
+                id="care-log-date"
+                ref={dateInputRef}
+                type="date"
+                min={activeAnimal.birthDateIso || undefined}
+                max={todayDateIso()}
+                value={logDateIso}
+                aria-invalid={dateRefusal ? true : undefined}
+                aria-describedby={dateRefusal ? 'care-log-date-error' : undefined}
+                onChange={(e) => {
+                  setDateRefusal(null);
+                  setLogDateIso(e.target.value);
+                }}
+                className="block w-full min-h-[44px] px-2.5 py-1 rounded-lg bg-[var(--workspace-surface)] border border-[var(--workspace-border)] font-mono"
+              />
+              {dateRefusal && (
+                <p
+                  id="care-log-date-error"
+                  role="alert"
+                  className="mt-1 text-[11px] text-[var(--workspace-danger)]"
+                >
+                  {dateRefusal}
+                </p>
+              )}
+            </div>
+            <div>
+              <label htmlFor="care-log-weight" className={CARE_FIELD_LABEL_CLASS}>
+                Weight
+              </label>
+              <WeightField
+                id="care-log-weight"
+                inputRef={weightInputRef}
+                value={logWeightInput}
+                unit={activeWeightUnit}
+                onValueChange={(value) => {
+                  setWeightRefusal(false);
+                  setLogWeightInput(value);
+                }}
+                onUnitChange={(nextUnit) => {
+                  setFallbackWeightUnit(nextUnit);
+                  setLogWeightUnit?.(nextUnit);
+                  setWeightRefusal(false);
+                }}
+                placeholder={activeWeightMeta.placeholder}
+                ariaInvalid={weightRefusal || Boolean(weightInputError)}
+                ariaDescribedBy={
+                  weightRefusal || weightInputError ? 'care-log-weight-error' : undefined
+                }
+              />
+            </div>
+          </div>
+          {(() => {
+            // One line under the weight box: the refusal when the save was held back, or the plain
+            // reading of what was typed. The stored value stays in grams either way.
+            if (weightInputError) {
+              return (
+                <p id="care-log-weight-error">
+                  {weightInputError}
+                </p>
+              );
+            }
+            if (weightRefusal) {
+              return (
+                <p id="care-log-weight-error" role="alert" className="text-[11px] text-[var(--workspace-danger)]">
+                  {`Type a weight in ${activeWeightMeta.shortUnit} (for example ${activeWeightMeta.placeholder.replace('e.g. ', '')}). Nothing saved.`}
+                </p>
+              );
+            }
+            const grams = parseWeightInputToGrams(logWeightInput, activeWeightUnit);
+            if (!(/(oz|ounce|lb|pound|kg|g\b)/i.test(logWeightInput) && grams > 0)) return null;
+            return (
+              <p className="text-[11px] text-[var(--workspace-muted)]">
+                {logWeightInput.trim()} = {formatWeight(grams, activeWeightUnit)}
+              </p>
+            );
+          })()}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            <label className={CARE_FIELD_LABEL_CLASS}>
+              Short note (optional)
+              <input
+                type="text"
+                placeholder="Short note (e.g. 12-week weight check)"
+                value={logTitle}
+                onChange={(e) => setLogTitle(e.target.value)}
+                className="block w-full min-h-[44px] px-2.5 py-1 rounded-lg bg-[var(--workspace-surface)] border border-[var(--workspace-border)]"
+              />
+            </label>
+            {showsEnabled && !editingCareLogId && (
+              <div className="flex flex-wrap items-center gap-2 px-2">
+                <button
+                  type="button"
+                  disabled={showLegSubmitLock.isSubmitting}
+                  aria-busy={showLegSubmitLock.isSubmitting}
+                  aria-describedby="show-leg-save-note"
+                  onClick={() => void recordCareJournalShowLeg()}
+                  className="min-h-[44px] px-3 py-2 rounded-lg border border-[var(--workspace-terracotta)] bg-[var(--workspace-terracotta-tint)]/50 text-[var(--workspace-ink)] hover:brightness-105 text-xs font-semibold inline-flex items-center justify-center gap-1.5 text-left disabled:opacity-65 disabled:pointer-events-none"
+                >
+                  {showLegSubmitLock.isSubmitting ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
+                  ) : (
+                    <Award
+                      className="w-3.5 h-3.5 text-[var(--workspace-terracotta)] shrink-0"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span>Earned Official Show Leg (+1 leg)</span>
+                </button>
+                <span className="text-[11px] font-medium tabular-nums text-[var(--workspace-muted)]">
+                  {formatLegCount(currentLegCount)} now
+                </span>
+                <p
+                  id="show-leg-save-note"
+                  className="w-full text-[11px] leading-relaxed text-[var(--workspace-muted)]"
+                >
+                  Saves the leg now as its own entry. Save Entry saves the form; leaving this alone
+                  adds no leg.
+                </p>
+              </div>
+            )}
+          </div>
+          {showsEnabled && !editingCareLogId && (
+            <ActionNotice notice={showLegNotice.notice} onDismiss={showLegNotice.dismiss} />
+          )}
+          <label className={CARE_FIELD_LABEL_CLASS}>
+            More details (optional)
+            <input
+              type="text"
+              placeholder="Anything else to remember"
+              value={logNotes}
+              onChange={(e) => setLogNotes(e.target.value)}
+              className="block w-full min-h-[44px] px-2.5 py-1 rounded-lg bg-[var(--workspace-surface)] border border-[var(--workspace-border)]"
+            />
+          </label>
+
+          {logType === 'Health / Vet' && (
+            <div className="p-3 rounded-lg bg-[var(--workspace-surface)] border border-[var(--workspace-border)] space-y-2">
+              <div className="font-semibold text-[var(--workspace-ink)]">
+                Medication &amp; Withdrawal Details
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                <input
+                  type="text"
+                  aria-label="Medication or vaccine name"
+                  placeholder="Medication / vaccine name"
+                  value={logMedicationName}
+                  onChange={(e) => setLogMedicationName(e.target.value)}
+                  className="min-h-[44px] px-2.5 py-1 rounded-lg bg-[var(--workspace-canvas)] border border-[var(--workspace-border)]"
+                />
+                <input
+                  type="text"
+                  aria-label="Dosage"
+                  placeholder="Dosage (e.g. 0.5 mL)"
+                  value={logDosage}
+                  onChange={(e) => setLogDosage(e.target.value)}
+                  className="min-h-[44px] px-2.5 py-1 rounded-lg bg-[var(--workspace-canvas)] border border-[var(--workspace-border)]"
+                />
+                <div>
+                  <input
+                    type="text"
+                    aria-label="Administration route"
+                    list="care-admin-route-suggestions"
+                    placeholder="Route (e.g. Oral, SubQ)"
+                    value={logAdministrationRoute}
+                    onChange={(e) => setLogAdministrationRoute(e.target.value)}
+                    className="w-full min-h-[44px] px-2.5 py-1 rounded-lg bg-[var(--workspace-canvas)] border border-[var(--workspace-border)]"
+                  />
+                  <datalist id="care-admin-route-suggestions">
+                    <option value="Oral" />
+                    <option value="SubQ" />
+                    <option value="IM" />
+                    <option value="Topical" />
+                    <option value="Ear / Drops" />
+                  </datalist>
+                </div>
+                <input
+                  type="number"
+                  aria-label="Withdrawal days"
+                  min="0"
+                  max="365"
+                  placeholder="Withdrawal days"
+                  value={logWithdrawalDays}
+                  onChange={(e) => setLogWithdrawalDays(e.target.value)}
+                  className="min-h-[44px] px-2.5 py-1 rounded-lg bg-[var(--workspace-canvas)] border border-[var(--workspace-border)] font-mono tabular-nums"
+                />
+              </div>
+              {(Number(logWithdrawalDays) || 0) > 0 && (logDateIso || todayDateIso()) && (
+                <div className="text-[11px] font-mono text-[var(--workspace-terracotta)]">
+                  Withdrawal clears:{' '}
+                  {formatReadableDate(
+                    addDaysIso(
+                      logDateIso || todayDateIso(),
+                      Math.round(Number(logWithdrawalDays) || 0)
+                    )
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {logType === 'Health Score / BCS' && (
+            <div className="p-3 rounded-lg bg-[var(--workspace-surface)] border border-[var(--workspace-border)] space-y-2">
+              <div className="font-semibold text-[var(--workspace-ink)]">
+                Body Condition &amp; Parasite Scores
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <input
+                  type="number"
+                  aria-label="Body condition score"
+                  aria-describedby="care-log-bcs-scale"
+                  step="0.5"
+                  min="0"
+                  max="9"
+                  placeholder="BCS (1–9 scale)"
+                  value={logBodyConditionScore}
+                  onChange={(e) => setLogBodyConditionScore(e.target.value)}
+                  className="min-h-[44px] px-2.5 py-1 rounded-lg bg-[var(--workspace-canvas)] border border-[var(--workspace-border)] font-mono tabular-nums"
+                />
+                <input
+                  type="number"
+                  aria-label="FAMACHA eye score"
+                  step="1"
+                  min="0"
+                  max="5"
+                  placeholder="FAMACHA eye score (1–5)"
+                  value={logFamachaScore}
+                  onChange={(e) => setLogFamachaScore(e.target.value)}
+                  className="min-h-[44px] px-2.5 py-1 rounded-lg bg-[var(--workspace-canvas)] border border-[var(--workspace-border)] font-mono tabular-nums"
+                />
+                <input
+                  type="number"
+                  aria-label="Fecal Egg Count (EPG)"
+                  step="1"
+                  min="0"
+                  placeholder="Fecal Egg Count (EPG)"
+                  value={logFecalEggCount}
+                  onChange={(e) => setLogFecalEggCount(e.target.value)}
+                  className="min-h-[44px] px-2.5 py-1 rounded-lg bg-[var(--workspace-canvas)] border border-[var(--workspace-border)] font-mono tabular-nums"
+                />
+              </div>
+              <p id="care-log-bcs-scale" className="text-[11px] text-[var(--workspace-muted)]">
+                1–9 scale: 1 = thin, 5 = ideal, 9 = obese
+              </p>
+            </div>
+          )}
+
+          {(logType === 'Ultrasound' || logType === 'Palpation') && (
+            <div className="p-3 rounded-lg bg-[var(--workspace-surface)] border border-[var(--workspace-border)] space-y-2">
+              <div className="font-semibold text-[var(--workspace-ink)]">
+                {logType === 'Ultrasound' ? 'Ultrasound Scan Result' : 'Palpation Finding'}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <select
+                  aria-label="Scan or palpation result"
+                  value={logUltrasoundResult}
+                  onChange={(e) =>
+                    setLogUltrasoundResult(e.target.value as UltrasoundResult)
+                  }
+                  className="min-h-[44px] px-2.5 py-1 rounded-lg bg-[var(--workspace-canvas)] border border-[var(--workspace-border)]"
+                >
+                  {ULTRASOUND_RESULTS.map((opt) => (
+                    <option key={opt.value || 'none'} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="number"
+                  aria-label="Estimated offspring count"
+                  min="0"
+                  max="30"
+                  placeholder="Estimated offspring count (optional)"
+                  value={logUltrasoundFetalCount}
+                  onChange={(e) => setLogUltrasoundFetalCount(e.target.value)}
+                  className="min-h-[44px] px-2.5 py-1 rounded-lg bg-[var(--workspace-canvas)] border border-[var(--workspace-border)] font-mono tabular-nums"
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              disabled={careLogSubmitLock.isSubmitting}
+              onClick={() => {
+                resetLogFields();
+                setShowLogForm(false);
+              }}
+              className="min-h-[48px] px-4 py-2 rounded-lg border border-[var(--workspace-border)] disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={careLogSubmitLock.isSubmitting}
+              aria-busy={careLogSubmitLock.isSubmitting}
+              className="min-h-[48px] px-4 py-2 rounded-lg bg-[var(--workspace-sage)] text-[var(--workspace-on-sage)] font-semibold inline-flex items-center gap-1.5 disabled:opacity-65"
+            >
+              {careLogSubmitLock.isSubmitting && (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+              )}
+              {careLogSubmitLock.isSubmitting ? 'Saving...' : 'Save Entry'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* The care-log, weight, wool and photo saves report here, beside the form they came from. */}
+      <SaveFailureNotice scope="care" />
+
+      {activeAnimalLogs.length === 0 ? (
+        <p className="text-xs text-[var(--workspace-muted)]">
+          No care or weight entries yet. Use Log weight or care above to add the first entry.
+        </p>
+      ) : (
+        <div className="divide-y divide-[var(--workspace-border)]">
+          {activeAnimalLogs.slice(0, visibleCareLogCount).map((log) => {
+            const hasBcsScore = (log.bodyConditionScore ?? 0) > 0;
+            const bcsScale = resolveBodyConditionScale(log);
+            const rawLogTitle = log.title || log.type;
+            const oldBcsTitle = hasBcsScore
+              ? /^Body Condition Score \((\d+(?:\.\d+)?)\)$/.exec(rawLogTitle)
+              : null;
+            const displayLogTitle = oldBcsTitle
+              ? `Body Condition Score (${oldBcsTitle[1]}/${bcsScale})`
+              : rawLogTitle;
+            const extraDetails = [
+              log.medicationName
+                ? `${log.medicationName}${log.dosage ? ` (${log.dosage})` : ''}${log.administrationRoute ? ` via ${log.administrationRoute}` : ''}`
+                : '',
+              (log.withdrawalDays ?? 0) > 0
+                ? `Withdrawal ${log.withdrawalDays}d${log.withdrawalClearDateIso ? ` (clears ${formatReadableDate(log.withdrawalClearDateIso)})` : ''}`
+                : '',
+              typeof log.bodyConditionScore === 'number' && log.bodyConditionScore > 0
+                ? formatBodyConditionScore(log.bodyConditionScore, bcsScale)
+                : '',
+              (log.famachaScore ?? 0) > 0 ? `FAMACHA ${log.famachaScore}` : '',
+              (log.fecalEggCount ?? 0) > 0 ? `FEC ${log.fecalEggCount} EPG` : '',
+              log.ultrasoundResult
+                ? `Scan: ${log.ultrasoundResult}${(log.ultrasoundFetalCount ?? 0) > 0 ? ` (est. ${log.ultrasoundFetalCount})` : ''}`
+                : '',
+              log.notes || '',
+            ]
+              .filter(Boolean)
+              .join(' · ');
+
+            return (
+              <div
+                key={log.id}
+                className="flex items-center justify-between gap-2 py-2.5 text-xs"
+              >
+                <div>
+                  <div className="font-medium">
+                    {displayLogTitle}
+                    {log.weightGrams > 0 && (
+                      <span className="font-mono tabular-nums text-[var(--workspace-sage)] ml-2">
+                        {formatWeight(log.weightGrams, effectiveWeightUnit)}
+                      </span>
+                    )}
+                    {log.showLegEarned && (
+                      <span className="text-[var(--workspace-terracotta)] ml-2 font-semibold">
+                        +{formatLegCount(1)}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[var(--workspace-muted)]">
+                    {formatReadableDate(log.dateIso)} · {log.type}
+                    {extraDetails ? ` · ${extraDetails}` : ''}
+                  </div>
+                  {hasBcsScore && bcsScale === 5 && (
+                    <div className="text-[11px] text-[var(--workspace-muted)] mt-0.5">
+                      {OLD_BODY_CONDITION_NOTE}
+                    </div>
+                  )}
+                </div>
+                {pendingDeleteLogId === log.id ? (
+                  <div className="basis-full flex flex-wrap items-center gap-2 rounded-lg border border-[var(--workspace-danger)]/60 bg-[var(--workspace-terracotta-tint)]/40 p-2">
+                    <span role="alert" className="flex-1 min-w-[160px] text-[11px] font-medium text-[var(--workspace-danger)]">
+                      Delete this {log.type.toLowerCase()} entry from {formatReadableDate(log.dateIso)}?
+                      This cannot be undone.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPendingDeleteLogId(null);
+                        onDeleteCareLog(log.id);
+                      }}
+                      className="min-h-[44px] px-2.5 py-1 rounded-md bg-[var(--workspace-danger)] text-[var(--workspace-on-danger)] text-[11px] font-semibold"
+                    >
+                      Yes, delete
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPendingDeleteLogId(null)}
+                      className="min-h-[44px] px-2.5 py-1 rounded-md border border-[var(--workspace-border)] text-[11px]"
+                    >
+                      Keep
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    {onEditCareLog && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPendingDeleteLogId(null);
+                          onEditCareLog(log);
+                        }}
+                        aria-label={`Edit ${log.type} entry from ${formatReadableDate(log.dateIso)}`}
+                        className="min-h-[44px] min-w-[44px] rounded-lg text-[var(--workspace-muted)] hover:text-[var(--workspace-sage)] hover:bg-[var(--workspace-subtle)] flex items-center justify-center shrink-0"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setPendingDeleteLogId(log.id)}
+                      aria-label={`Delete ${log.type} entry from ${formatReadableDate(log.dateIso)}`}
+                      className="min-h-[44px] min-w-[44px] rounded-lg text-[var(--workspace-muted)] hover:text-[var(--workspace-danger)] hover:bg-[var(--workspace-subtle)] flex items-center justify-center shrink-0"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          {activeAnimalLogs.length > visibleCareLogCount && (
+            <div className="pt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="text-[var(--workspace-muted)]">
+                Showing {visibleCareLogCount} of {activeAnimalLogs.length} care logs
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setVisibleCareLogCount((n) => n + 30)}
+                  className="min-h-[44px] px-3 py-1 rounded-lg border border-[var(--workspace-border)] hover:bg-[var(--workspace-subtle)] font-medium"
+                >
+                  Show Next 30
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVisibleCareLogCount(activeAnimalLogs.length)}
+                  className="min-h-[44px] px-2.5 py-1 rounded-lg border border-[var(--workspace-border)] hover:bg-[var(--workspace-subtle)] text-[var(--workspace-muted)]"
+                >
+                  Show All
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,71 @@
+{
+  "compilerOptions": {
+    "target": "ES2018",
+    "module": "ESNext",
+    "types": ["vite/client", "vite-plugin-pwa/client"],
+    "lib": [
+      "ES2018",
+      "ES2020.Promise",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "skipLibCheck": true,
+    "moduleResolution": "bundler",
+    "isolatedModules": true,
+    "moduleDetection": "force",
+    "jsx": "react-jsx",
+    "paths": {
+      "@/*": [
+        "./*"
+      ],
+      "@engine/react/*": [
+        "./node_modules/@askkim/offline-pwa-engine/src/utils/*"
+      ],
+      "@engine/*": [
+        "./node_modules/@askkim/offline-pwa-engine/src/engine/*"
+      ],
+      "@engine": [
+        "./node_modules/@askkim/offline-pwa-engine/src/engine"
+      ],
+      "@features/*": [
+        "./node_modules/@askkim/offline-pwa-engine/src/features/*"
+      ],
+      "@features": [
+        "./node_modules/@askkim/offline-pwa-engine/src/features"
+      ],
+      "@domain/*": [
+        "./src/domain/*"
+      ],
+      "@domain": [
+        "./src/domain"
+      ],
+      "@app/*": [
+        "./src/app/*"
+      ],
+      "@app": [
+        "./src/app/index.ts"
+      ],
+      "@utils/*": [
+        "./src/utils/*",
+        "./node_modules/@askkim/offline-pwa-engine/src/utils/*"
+      ],
+      "@utils": [
+        "./src/utils",
+        "./node_modules/@askkim/offline-pwa-engine/src/utils"
+      ]
+    },
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "strict": true,
+    "strictNullChecks": true,
+    "alwaysStrict": true,
+    "noImplicitAny": true,
+    "noImplicitThis": true,
+    "strictBindCallApply": true,
+    "strictFunctionTypes": true,
+    "useUnknownInCatchVariables": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitReturns": true
+  },
+  "exclude": ["dist", "import", "old", "export", "upload", "android-wrapper", "packages/engine"]
+}

@@ -1,0 +1,54 @@
+node_modules/
+build/
+dist/
+coverage/
+# TypeScript incremental build cache (written by the compiler, never a source)
+tsconfig.tsbuildinfo
+.DS_Store
+*.log
+.env*
+!.env.example
+public/assets/aistudio/*.zip
+public/assets/aistudio/Screenshot_*.jpg
+android-wrapper/.gradle/
+android-wrapper/**/build/
+android-wrapper/local.properties
+android-wrapper/app/src/main/assets/www/*
+!android-wrapper/app/src/main/assets/www/.gitkeep
+*.apk
+*.aab
+*.jks
+*.keystore
+!import/
+!import/.gitkeep
+!export/
+!export/.gitkeep
+!upload/
+!upload/.gitkeep
+!old/
+!old/.gitkeep
+/deploy-dist/
+/sites-preview.worker.mjs
+/sites-preview.manifest.json
+
+# Staging copy of dist/ uploaded to Freebuff Sites (rebuilt by scripts/sites-stage.mjs)
+sites/public/
+sites/.wrangler/
+node_modules
+
+# Local preview restart (scripts/preview-restart.ts): per-sandbox host allowlist and its log
+/.preview-hosts
+/.preview-*.log
+
+# Scratch screenshots taken while looking at the app in a browser; never part of a commit.
+shots/
+
+# Local browser-test artifacts (never commit demo backups)
+backups/
+
+# Tauri build output and generated schemas
+/desktop-wrapper/src-tauri/target/
+/desktop-wrapper/src-tauri/gen/
+/desktop-wrapper/src-tauri/webview2-fixed-runtime/
+# Updater signing private key: never commit it; keep it in a GitHub secret.
+/desktop-wrapper/updater-signing.key

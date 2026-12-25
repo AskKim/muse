@@ -1,0 +1,76 @@
+/**
+ * @license
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * PART 1 — FOR HUMANS: The lazily loaded founder-contribution and heritability panel, behind its own route error boundary.
+ * PART 2 — FOR AI / DEVELOPERS:
+ *
+ * Interactive 3- to 8-Generation Pedigree Tree Explorer (`Pedigree`).
+ *
+ * Strictly scoped to `activeData.speciesProfile.name`. Features:
+ * - 3/4/5/6/7/8-gen depth selector
+ * - Native two-finger pinch-to-zoom (`touch-action: none`) + pan & +/- zoom controls (25%–200%)
+ * - Active-first parent linking with optional "Include Archived" toggle
+ * - Optional primary animal photo embedding in exported formal `.HTM` / PDF pedigrees
+ */
+
+import { ComponentProps, Suspense } from 'react';
+
+import {
+  resolveSpeciesWeightUnit,
+} from '../../domain/models';
+
+import { lazyNamedRoute, RouteErrorBoundary, RouteLoadingFallback } from '@utils/lazyRoute';
+
+import { ModuleOwned } from './../ModuleOwned';
+
+const FounderAndHeritabilityPanel = lazyNamedRoute<
+  ComponentProps<typeof import('./../FounderAndHeritabilityPanel')['FounderAndHeritabilityPanel']>
+>(() => import('./../FounderAndHeritabilityPanel'), 'FounderAndHeritabilityPanel', 'Founder Analytics');
+import type { PedigreeScreenModel } from './pedigreeTypes';
+
+/**
+ * PART 2 — FOR AI / DEVELOPERS: the lazily loaded founder-contribution and heritability panel, behind its own route error boundary. Moved verbatim from `PedigreeScreen`; every value it
+ * reads arrives through the Pick below, so the markup and its class names are unchanged.
+ */
+type PedigreeFounderAnalyticsProps = Pick<
+  PedigreeScreenModel,
+  | 'animals'
+  | 'breedings'
+  | 'careLogs'
+  | 'handleDrillToAnimal'
+  | 'herdById'
+  | 'settings'
+  | 'speciesProfile'
+  | 'subject'
+>;
+
+export function PedigreeFounderAnalytics(props: PedigreeFounderAnalyticsProps) {
+  const { animals, breedings, careLogs, handleDrillToAnimal, herdById, settings, speciesProfile, subject } = props;
+  return (
+    <ModuleOwned moduleId="genetics" label="Founder & Heritability Analytics">
+      {/* Founder Contributions & Genetic Bottleneck Analytics */}
+      {subject && (
+        <RouteErrorBoundary
+          routeKey={`pedigree-founder:${speciesProfile.name}:${subject.id}`}
+          routeLabel="Founder Analytics"
+        >
+          <Suspense fallback={<RouteLoadingFallback label="Founder Analytics" />}>
+            <FounderAndHeritabilityPanel
+              mode="pedigree"
+              speciesProfile={speciesProfile}
+              animals={animals}
+              herdById={herdById}
+              breedings={breedings}
+              careLogs={careLogs}
+              subject={subject}
+              preferredUnit={resolveSpeciesWeightUnit(speciesProfile, settings)}
+              onSelectAnimal={handleDrillToAnimal}
+            />
+          </Suspense>
+        </RouteErrorBoundary>
+      )}
+
+    </ModuleOwned>
+  );
+}

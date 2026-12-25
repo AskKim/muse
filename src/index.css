@@ -1,0 +1,1915 @@
+@import "tailwindcss" source(none);
+/*
+ * Tailwind v4 auto-detection starts at the project root and scans every plain-text file it is not
+ * told to skip, so plans, docs, prompts and the gate scripts all feed it candidates. Those files
+ * talk about utilities in prose (a doc comment quoting a bracketed size, a script naming a command),
+ * and each mention compiles into a rule nothing renders. `source(none)` turns detection off; the
+ * `@source` below is the allowlist of directories that actually hold class names: the stylesheet
+ * lives in `src/`, so the path covers components, app, features, domain, engine and hooks. A utility
+ * missing from the bundle means this path is wrong — widen it here, never add a safelist.
+ */
+@source "./**/*.{ts,tsx}";
+/*
+ * Tests render no UI: several assert on the stdout of a gate and quote a bracketed summary such as a
+ * `verify:` line, which is a candidate but never a class. Nothing under `__tests__` can add a rule a
+ * screen needs, so it is the one path this allowlist leaves out.
+ */
+@source not "./**/__tests__/**";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  /* Placeholder text uses a pinned token instead of Tailwind's 50% currentColor, which measured
+     4.48:1 on the dark field surface — under the 4.5:1 text floor. */
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--workspace-placeholder);
+    opacity: 1;
+  }
+}
+
+@theme {
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  /* Named breakpoint tokens. Raw CSS media queries keep the same where possible and match these values. */
+  --breakpoint-sm: 40rem;
+  --breakpoint-md: 48rem;
+}
+
+/* Self-hosted brand faces (SIL OFL 1.1): public/fonts/*.woff2, licence text in public/fonts/OFL.txt.
+   No font CDN is contacted at runtime; the files are precached by the service worker, so the first
+   offline launch renders in the brand faces rather than the fallback stack. The `unicode-range` is
+   the latin subset the files actually contain: without it a Cyrillic or CJK name would be claimed by
+   these faces and render as tofu instead of falling through to Georgia / the platform stack. */
+@font-face {
+  font-family: "Fraunces";
+  font-weight: 600 700;
+  font-display: swap;
+  src: url("/fonts/fraunces-latin.woff2");
+  unicode-range: U+00??, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/fonts/plus-jakarta-sans-latin.woff2");
+  unicode-range: U+00??, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("/fonts/jetbrains-mono-latin.woff2");
+  unicode-range: U+00??, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  /* Decision 2026-12-24-restore-alpha-1-warm-palette-and-picker: v0.1.0-alpha.1 warm tones. */
+  --workspace-canvas: #f2e9da;
+  --workspace-surface: #faf5eb;
+  --workspace-subtle: #e6dac6;
+  --workspace-border: #cfc0a8;
+  --workspace-control-border: #cfc0a8;
+  --workspace-ink: #241e18;
+  --workspace-muted: #63584a;
+  --workspace-sage: #2d5e3f;
+  --workspace-on-sage: #fff8f0;
+  --workspace-sage-tint: #dcebd9;
+  --workspace-accent-fill: #8c3f20;
+  --workspace-accent-on-fill: #fff8f0;
+  --workspace-terracotta-button: #8c3f20;
+  --workspace-placeholder: #6f6962;
+  --workspace-terracotta: #a84b28;
+  --workspace-terracotta-tint: #f5e1d5;
+  --workspace-slate: #366685;
+  --workspace-slate-tint: #dde8ef;
+  --workspace-danger: #b5382b;
+  --workspace-on-danger: #fff8f0;
+  /* Domain-neutral UI token aliases for reusable utilities (e.g. src/utils/lazyRoute.tsx) */
+  --ui-surface: var(--workspace-surface);
+  --ui-subtle: var(--workspace-subtle);
+  --ui-border: var(--workspace-border);
+  --ui-muted: var(--workspace-muted);
+  --ui-primary: var(--workspace-sage);
+  --ui-on-primary: var(--workspace-on-sage);
+  --ui-accent: var(--workspace-terracotta);
+  --ui-accent-tint: var(--workspace-terracotta-tint);
+  --ui-danger: var(--workspace-danger);
+  /* One shared z-index scale: lower layers sit under higher ones in this order. */
+  --z-raised: 10;
+  --z-sticky: 20;
+  --z-chrome: 30;
+  --z-toast: 40;
+  --z-modal: 50;
+  --z-lightbox: 60;
+  --z-critical: 70;
+  --z-fault: 9999;
+}
+
+/* Weight unit select chevron artwork, kept out of inline styles. */
+.weight-chevron {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238a8a8a' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    right 3px/9px 5px no-repeat var(--workspace-canvas);
+}
+
+.dark {
+  /* Decision 2026-12-24-restore-alpha-1-warm-palette-and-picker: v0.1.0-alpha.1 warm tones. */
+  --workspace-canvas: #0f1611;
+  --workspace-surface: #172219;
+  --workspace-subtle: #212f24;
+  --workspace-border: #2e4032;
+  --workspace-control-border: #2e4032;
+  --workspace-ink: #efece4;
+  --workspace-muted: #a7b4a6;
+  --workspace-sage: #8dd6a3;
+  --workspace-on-sage: #0d2616;
+  --workspace-sage-tint: #1f3927;
+  --workspace-accent-fill: #783519;
+  --workspace-accent-on-fill: #fff8f0;
+  --workspace-terracotta-button: #783519;
+  --workspace-placeholder: #84887f;
+  --workspace-terracotta: #e89572;
+  --workspace-terracotta-tint: #38251c;
+  --workspace-slate: #88c0e6;
+  --workspace-slate-tint: #1d3240;
+  --workspace-danger: #f28b82;
+  --workspace-on-danger: #0d2616;
+}
+
+html,
+body {
+  background-color: var(--workspace-canvas);
+  color: var(--workspace-ink);
+  font-family: var(--font-sans);
+  /*
+   * A skip link, an in-page anchor or `scrollIntoView` must not put its target under the sticky
+   * header or behind the fixed bottom bar. The root wrapper carries the bar's clearance as padding,
+   * which a scroll offset cannot see, so the two offsets are stated here instead.
+   */
+  scroll-padding-top: calc(3.5rem + env(safe-area-inset-top, 0));
+  scroll-padding-bottom: calc(4rem + env(safe-area-inset-bottom, 0));
+  -webkit-font-smoothing: antialiased;
+  /*
+   * A pull-to-refresh drag on a form must not reload the workspace, and the rubber band should end
+   * at the page rather than chaining to the browser chrome. Scrolling inside the page is untouched.
+   */
+  overscroll-behavior-y: contain;
+}
+
+/*
+ * Square icon-only buttons in the top header: the Admin button beside Settings and the
+ * keyboard-shortcuts help button. One shared rule keeps their outline, radius, size and hover
+ * treatment identical to each other and to Settings while keeping the duplicate utility strings
+ * out of the entry chunk. Admin is 44 px on phones and 38 px from sm; help is 44 px at both
+ * sizes and hidden on phones by the button's own hidden / sm:inline-flex utilities.
+ */
+.header-admin-button,
+.header-icon-button {
+  width: 2.75rem;
+  height: 2.75rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--workspace-border);
+  border-radius: 0.75rem;
+  transition-property: color, background-color, border-color, outline-color, text-decoration-color,
+    fill, stroke;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  transition-duration: 0.15s;
+}
+
+@media (min-width: 40rem) {
+  .header-admin-button {
+    width: 38px;
+    height: 38px;
+  }
+}
+
+.header-admin-button {
+  display: grid;
+  place-items: center;
+}
+
+
+.header-admin-button:hover,
+.header-icon-button:hover {
+  background-color: var(--workspace-subtle);
+}
+
+/*
+ * Native date fields: the fourth Tab stop is the browser's calendar-picker button inside
+ * the input's shadow DOM, so the host stops matching :focus-visible. Draw the same sage
+ * ring on the host while focus is inside it; the first three stops are unchanged.
+ */
+:focus-visible,
+input[type='date']:focus-within:not(:focus-visible) {
+  outline: 2px solid var(--workspace-sage);
+  outline-offset: 2px;
+}
+
+/*
+ * Controls inside scrolling lists, rounded cards and the screen-edge bottom nav would have their
+ * outside ring clipped by the overflow box. Draw the same sage ring just inside the control so
+ * all four sides stay visible.
+ */
+.overflow-y-auto button:focus-visible,
+[role='region']:focus-visible,
+.safe-area-nav button:focus-visible {
+  outline-offset: -2px;
+}
+
+/*
+ * First Tab stop in the shell: hidden until focused, then pinned to the top-left with the same
+ * sage focus ring. Kept in CSS so the entry chunk stays inside its 372 KiB ceiling.
+ */
+.skip-link {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}
+
+.skip-link:focus {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: var(--z-modal);
+  width: auto;
+  height: auto;
+  padding: 0.5rem 1rem;
+  margin: 0;
+  overflow: visible;
+  clip: auto;
+  border-radius: 0.75rem;
+  background-color: var(--workspace-sage);
+  color: var(--workspace-on-sage);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 600;
+  white-space: normal;
+}
+
+/* Storage warning strip: one shared layout, an alert tone and a quiet follower status tone. */
+.sw-banner {
+  inset-inline: 0.5rem;
+  z-index: var(--z-lightbox);
+  margin-inline: auto;
+  display: flex;
+  max-width: 48rem;
+  border-radius: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.75rem;
+  box-shadow: 0 10px 15px -3px #0000001a, 0 4px 6px -4px #0000001a;
+}
+.sw-alert {
+  align-items: flex-start;
+  gap: 0.5rem;
+  border: 1px solid var(--workspace-terracotta);
+  background: var(--workspace-terracotta-tint);
+}
+.sw-follower {
+  align-items: center;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+  color: var(--workspace-ink);
+}
+
+/*
+ * WCAG 2.2 SC 1.4.11 — a bordered interactive control is identified by its boundary, so that
+ * boundary needs 3:1. Dividers, cards and panels keep the softer --workspace-border token.
+ * `:not(:hover)` leaves hover styling in charge of its own border colour.
+ * Unlayered on purpose: it must win over the Tailwind utility that set the old token.
+ * Tailwind v4 emits either spelling — `border-[var(--workspace-border)]` or the shorthand
+ * `border-(--workspace-border)` — so both class patterns must be matched here.
+ */
+.header-admin-button:not(:hover),
+.header-icon-button:not(:hover),
+button[class*='var(--workspace-border)']:not(:hover),
+button[class*='border-(--workspace-border)']:not(:hover),
+a[class*='var(--workspace-border)']:not(:hover),
+a[class*='border-(--workspace-border)']:not(:hover),
+select[class*='var(--workspace-border)']:not(:hover),
+select[class*='border-(--workspace-border)']:not(:hover),
+textarea[class*='var(--workspace-border)']:not(:hover),
+textarea[class*='border-(--workspace-border)']:not(:hover),
+[role='button'][class*='var(--workspace-border)']:not(:hover),
+[role='button'][class*='border-(--workspace-border)']:not(:hover),
+input[class*='var(--workspace-border)']:not(:focus-visible),
+input[class*='border-(--workspace-border)']:not(:focus-visible) {
+  border-color: var(--workspace-control-border);
+}
+
+/*
+ * A checkbox drawn at its native 13–16px is only the visual dot: the real target is the `<label>`
+ * wrapping it, and those labels measured 20px tall — under the 24px floor. One rule raises every
+ * wrapped checkbox target without resizing the box or touching each screen's markup.
+ */
+label:has(> input[type='checkbox']) {
+  min-height: 24px;
+}
+
+/*
+ * Settings checkboxes and radios: the input itself is a 44 x 44 px tap target. The native mark
+ * scales with the input, so no per-screen markup or mask is needed.
+ */
+.settings-screen input[type='checkbox'],
+.settings-screen input[type='radio'] {
+  min-width: 44px;
+  min-height: 44px;
+  accent-color: var(--workspace-sage);
+}
+
+/*
+ * The shell Settings button keeps its 38 px desktop look beside Admin, but its hit area is
+ * 44 x 44 px through an invisible overlay so every desktop control meets the 44 px floor.
+ */
+button[aria-label='Settings'][aria-keyshortcuts='s'],
+.rpt-open {
+  position: relative;
+}
+button[aria-label='Settings'][aria-keyshortcuts='s']::after,
+.rpt-open::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+  transform: translate(-50%, -50%);
+}
+
+/*
+ * On a touch screen every control and checkbox label meets a 44 px floor on both sides. Unlayered
+ * on purpose: it must beat the layered utilities that state smaller `min-h-[34px]` sizes and the
+ * flex-wrap containment guard that resets `min-width: 0` inside wrapping rows. The 24px desktop
+ * checkbox-label rule above stays unchanged.
+ */
+@media (hover: none) {
+  /*
+   * Every control and checkbox label meets a 44 px floor on both sides. Form fields join the same
+   * floor: the phone sweep measured selects at 30-42 px, text inputs at 38-42 px and colour
+   * pickers at 36 x 36 px. Checkbox and radio dots are measured through their wrapping label.
+   */
+  label:has(> input[type='checkbox']),
+  button[class],
+  [role='button'][class],
+  [role='tab'][class],
+  [role='option'][class],
+  [role='menuitem'][class],
+  summary[class],
+  a[href][class],
+  input[class]:not([type='checkbox']):not([type='radio']):not([type='range']),
+  select[class],
+  textarea[class],
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  select,
+  textarea {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+/*
+ * First run owns the whole screen. The shell nav links and the Settings button stay on dead doors
+ * while Getting Started holds every route (the gate on every route is unchanged), so they hide
+ * while the wizard is on the page and come back when setup finishes.
+ */
+body:has([data-g]) nav,
+body:has([data-g]) [aria-label='Settings'] {
+  display: none;
+}
+
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea,
+  [role='button'] {
+    border-color: ButtonText;
+  }
+
+  [aria-current='page'],
+  [aria-selected='true'],
+  [aria-expanded='true'] {
+    outline: 1px solid Highlight;
+  }
+
+  [aria-invalid='true'],
+  [role='alert'] {
+    border-color: Mark;
+  }
+}
+
+@layer utilities {
+  /*
+   * A region that scrolls inside a card keeps its scrollbar, but painted in the workspace colors.
+   * Left to the platform, Chromium paints a light strip with arrow buttons on a dark card, which
+   * reads as a stray control at the card edge rather than as the scrollbar it is.
+   */
+  /*
+   * The document's own scrollbar is the same light platform strip on every page, and no page
+   * element can carry the utility for it, so the root gets the same treatment here.
+   */
+  .scrollbar-themed,
+  html {
+    scrollbar-width: thin;
+    scrollbar-color: var(--workspace-border) transparent;
+  }
+
+  .scrollbar-themed::-webkit-scrollbar,
+  html::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  .scrollbar-themed::-webkit-scrollbar-track,
+  html::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .scrollbar-themed::-webkit-scrollbar-thumb,
+  html::-webkit-scrollbar-thumb {
+    background: var(--workspace-border);
+    border-radius: 999px;
+  }
+
+  .scrollbar-themed::-webkit-scrollbar-thumb:hover,
+  html::-webkit-scrollbar-thumb:hover {
+    background: var(--workspace-muted);
+  }
+
+  /*
+   * Mobile ergonomics — the two things a phone does that a desktop never does.
+   *
+   * iOS auto-zooms the page when a form control under 16px takes focus, and stays zoomed after the
+   * keyboard closes, so a keeper halfway through a form is left on a doubled layout. These controls
+   * inherit 12–14px from the cards they sit in — no field tag sets its own size — so the floor lives
+   * here instead of in ~630 tags, and `max()` leaves a deliberately larger control at its own size.
+   *
+   * Safe areas: `viewport-fit=cover` plus the installed app's translucent status bar mean the page
+   * is drawn edge to edge, so the shell insets itself — the sticky header clear of the clock and
+   * notch, the fixed bottom bar above the home indicator. `env()` resolves to 0 on every other
+   * platform, so these utilities are no-ops on desktop and in a browser with visible toolbars.
+   */
+  @media (max-width: 47.9375rem) {
+    /*
+     * Two spellings on purpose. The `[class]` forms out-specify the `text-xs` most tags carry, which
+     * is what a bare element selector loses to; the bare forms still catch a control with no class
+     * that inherits a small size from the card around it.
+     */
+    input[class]:not([type='checkbox']):not([type='radio']):not([type='range']),
+    select[class],
+    textarea[class],
+    input:not([type='checkbox']):not([type='radio']):not([type='range']),
+    select,
+    textarea {
+      font-size: max(16px, 1em);
+    }
+  }
+
+  .safe-area-top {
+    padding-top: env(safe-area-inset-top, 0);
+  }
+
+  .safe-area-bottom {
+    padding-bottom: env(safe-area-inset-bottom, 0);
+  }
+
+  /* The bar's own 3.5rem plus whatever the home indicator strip takes, so labels stay reachable. */
+  .safe-area-nav {
+    height: calc(3.5rem + env(safe-area-inset-bottom, 0));
+  }
+
+  /* Keeps the last row of a screen clear of the bar, inset included. */
+  .safe-area-content {
+    padding-bottom: calc(4rem + env(safe-area-inset-bottom, 0));
+  }
+
+  @media (min-width: 48rem) {
+    .safe-area-content {
+      padding-bottom: 2rem;
+    }
+  }
+
+  /*
+   * The short "Not saved." line (`SaveFailureNotice`) sticks to the bottom of its own save area so a
+   * keeper scrolled down a long screen still sees it. It sits above the mobile bottom bar and its
+   * inset, and 0.5rem from the edge where that bar is not shown.
+   */
+  .save-failure-line {
+    position: sticky;
+    bottom: calc(4rem + env(safe-area-inset-bottom, 0));
+  }
+
+  @media (min-width: 48rem) {
+    .save-failure-line {
+      bottom: 0.5rem;
+    }
+  }
+
+  /*
+   * Landscape: the notch, the rounded corners and the home strip move to the sides, so the shell
+   * keeps its interactive content clear of `safe-area-inset-left/right` too. The header carries its
+   * own gutters on top of the inset so its edge-to-edge background still spans the screen, while the
+   * bottom bar and the content wrapper take the bare inset. Both resolve to 0 in portrait and on
+   * every platform without a notch, so nothing shifts where there is nothing to clear.
+   */
+  .safe-area-inline,
+  .safe-area-header {
+    padding-left: calc(0.75rem + env(safe-area-inset-left, 0));
+    padding-right: calc(0.75rem + env(safe-area-inset-right, 0));
+  }
+
+  @media (min-width: 40rem) {
+    .safe-area-inline,
+    .safe-area-header {
+      padding-left: calc(1.5rem + env(safe-area-inset-left, 0));
+      padding-right: calc(1.5rem + env(safe-area-inset-right, 0));
+    }
+  }
+
+  /* A full-bleed bar keeps its own background edge to edge: inset only, no gutter of its own. */
+  .safe-area-edges {
+    padding-left: env(safe-area-inset-left, 0);
+    padding-right: env(safe-area-inset-right, 0);
+  }
+
+  /*
+   * Every tap target, on a touch device only: `manipulation` keeps panning and pinch-zoom and drops
+   * just the double-tap zoom, which is what was costing ~300ms of gesture detection on a chip or a
+   * bottom-bar tab. A class that sets its own `touch-action` (the pedigree pinch canvas) still wins
+   * on specificity, so gesture-dependent UI is untouched.
+   */
+  @media (hover: none) {
+    a[href],
+    button,
+    label,
+    summary,
+    [role='button'],
+    [role='tab'],
+    [role='option'],
+    [role='menuitem'] {
+      touch-action: manipulation;
+    }
+
+    /*
+     * The pedigree pinch canvas handles both one-finger pan and two-finger pinch in JS, so every
+     * card/button inside it must also keep `touch-action: none` rather than inheriting `manipulation`.
+     */
+    .pedigree-pinch-viewport,
+    .pedigree-pinch-viewport * {
+      touch-action: none;
+    }
+
+  }
+
+  /*
+   * Sheets and overlays with the keyboard open. `--kb-inset` is published by `useKeyboardInset`
+   * from `window.visualViewport`, and `data-kb-open` on `<html>` says whether it is non-zero; the
+   * inset is 0 while the viewport is stable, so every class below is the same height and padding as
+   * the utility it replaced until a keyboard actually appears.
+   *
+   * The cap subtraction is deliberately clamped to 45dvh. A landscape phone is ~414px tall, so a
+   * 300px keyboard leaves an 81px sheet if the whole inset is subtracted — too short to show a label
+   * and a field — and too tall to fit inside the visible band either way. Clamping keeps the sheet
+   * usable (≈195px on the same screen) and `.kb-overlay` keeps its full-height bottom padding and
+   * scrolls, so the sheet, and the field inside it, can still be scrolled clear of the keyboard.
+   */
+  [class*='kb-sheet-'] {
+    max-height: calc(var(--kb-sheet-cap) - min(var(--kb-inset, 0), 45dvh));
+  }
+
+  .kb-sheet-85vh {
+    --kb-sheet-cap: 85vh;
+  }
+
+  .kb-sheet-88 {
+    --kb-sheet-cap: 88dvh;
+  }
+
+  .kb-sheet-90vh {
+    --kb-sheet-cap: 90vh;
+  }
+
+  .kb-sheet-92 {
+    --kb-sheet-cap: 92dvh;
+  }
+
+  .kb-sheet-92vh {
+    --kb-sheet-cap: 92vh;
+  }
+
+  .kb-h-92 {
+    height: calc(92dvh - min(var(--kb-inset, 0), 45dvh));
+  }
+
+
+  /*
+   * The scrim every sheet is centred in. It replaces the old `p-*` utilities on the overlay so the
+   * same class can do three jobs a padding utility cannot: keep clear of the notch and the rounded
+   * corners on all four sides, reserve the keyboard's height at the bottom, and scroll when the
+   * sheet is taller than what is left. When a keyboard is open the sheet starts at the top instead
+   * of being centred into the keyboard, so the field the keeper tapped is the first thing visible.
+   */
+  .kb-overlay {
+    --kb-overlay-pad: 0.5rem;
+    /* With the keyboard down, keep the sheet clear of the home indicator (the phone's bottom bar). */
+    padding: max(var(--kb-overlay-pad), env(safe-area-inset-top, 0))
+      max(var(--kb-overlay-pad), env(safe-area-inset-right, 0))
+      max(var(--kb-overlay-pad), env(safe-area-inset-bottom, 0))
+      max(var(--kb-overlay-pad), env(safe-area-inset-left, 0));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  @media (min-width: 40rem) {
+    .kb-overlay {
+      --kb-overlay-pad: 1rem;
+    }
+
+    .kb-overlay-lg {
+      --kb-overlay-pad: 2rem;
+    }
+  }
+
+  html[data-kb-open='true'] .kb-overlay {
+    align-items: flex-start;
+    /* Start below any Safari visual-viewport scroll so the header is not under the browser bar. */
+    padding-top: calc(
+      max(var(--kb-overlay-pad), env(safe-area-inset-top, 0)) + var(--kb-offset-top, 0)
+    );
+    /* Sit just above the keyboard: the keyboard already covers the home-indicator strip. */
+    padding-bottom: calc(var(--kb-overlay-pad) + var(--kb-inset, 0));
+  }
+
+  /*
+   * With the keyboard open, a sheet fills the visible band the overlay's padding leaves free. The
+   * fixed 90vh cap left the footer floating well above the keyboard on iOS Safari, because vh does
+   * not shrink when the keyboard opens. The overlay already reserves the inset at the bottom.
+   */
+  html[data-kb-open='true'] .kb-overlay [class*='kb-sheet-'] {
+    max-height: 100%;
+  }
+
+  html[data-kb-open='true'] .kb-overlay .kb-h-92 {
+    height: 100%;
+    max-height: 100%;
+  }
+
+  /* Prevent 1fr CSS Grid tracks from expanding past narrow viewports or card bounds */
+  .grid > *:not([class*='min-w-']) {
+    min-width: 0;
+  }
+
+  /*
+   * Global boundary containment for wrapping flex toolbars, headers, banners, and action groups.
+   * `:not([class*='min-w-'])` mirrors the `.grid` rule above: a control that declares its own minimum
+   * (an icon-only button's 24–34px hit area) must keep it, or the containment silently shrinks the
+   * target below the WCAG 2.5.8 floor.
+   */
+  .flex-wrap > *:not([class*='min-w-']) {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .flex-wrap.shrink-0,
+  .flex-wrap .flex.shrink-0:not([aria-hidden='true']):not([class*='min-w-']),
+  .flex-wrap .inline-flex.shrink-0:not([aria-hidden='true']):not([class*='min-w-']),
+  .flex-wrap button.shrink-0:not([class*='min-w-']),
+  .flex-wrap a.shrink-0:not([class*='min-w-']) {
+    flex-shrink: 1;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .flex-wrap > div.flex:not(.overflow-x-auto),
+  .flex-wrap > div.inline-flex:not(.overflow-x-auto) {
+    flex-wrap: wrap;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  /* Give flexible text columns inside wrapping rows a minimum threshold before buttons crowd/overflow */
+  .flex-wrap > div.flex-1.min-w-0 {
+    flex-basis: min(100%, 15rem);
+  }
+
+  /* Allow nowrap buttons/links inside wrapping containers to wrap safely when narrower than container */
+  .flex-wrap button.whitespace-nowrap,
+  .flex-wrap a.whitespace-nowrap {
+    max-width: 100%;
+    white-space: normal;
+  }
+}
+
+/* Legacy viewport-unit fallbacks for Chrome 68-107, Safari 12-15.3, Firefox 63-100 without dvh support */
+@supports not (height: 1dvh) {
+  .h-\[56dvh\] {
+    height: 56vh;
+  }
+  .max-h-\[76dvh\] {
+    max-height: 76vh;
+  }
+  .max-h-\[70dvh\] {
+    max-height: 70vh;
+  }
+
+  /* Keyboard-aware sheets and overlays, same caps in viewport-height units. */
+  .kb-sheet-88 {
+    max-height: calc(88vh - min(var(--kb-inset, 0), 45vh));
+  }
+  .kb-sheet-90vh {
+    max-height: calc(90vh - min(var(--kb-inset, 0), 45vh));
+  }
+  .kb-sheet-92,
+  .kb-sheet-92vh {
+    max-height: calc(92vh - min(var(--kb-inset, 0), 45vh));
+  }
+  .kb-h-92 {
+    height: calc(92vh - min(var(--kb-inset, 0), 45vh));
+  }
+}
+
+/*
+ * Add animal dialog at phone zoom. At 200% and 400% browser zoom on a 390 wide phone the 90vh
+ * sheet cap leaves the form a 48 px slot between its wrapped header and footer. At narrow or short
+ * viewports the sheet grows to its content and the overlay scrolls the whole dialog as a page body;
+ * container-scoped rules stack wide rows and keep every control's 44 px touch target.
+ */
+@media (max-width: 24rem), (max-height: 34rem) {
+  .aad-ov {
+    align-items: flex-start;
+  }
+
+  .aad-p {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .aad-p .aad-f,
+  .aad-p .aad-f > div,
+  .aad-p .aad-b {
+    flex: none;
+    min-height: 0;
+    overflow-y: visible;
+  }
+}
+
+/* Reports list rows at high zoom: long words wrap only when they do not fit. */
+.rpt-w {
+  overflow-wrap: anywhere;
+}
+
+/* Print preview and birth certificate dialogs: every button keeps a 44 px wide target and the
+   certificate option inputs keep a 44 px tall target at normal and high zoom. */
+.print-preview-panel button,
+.print-preview-panel a {
+  min-width: 44px;
+}
+
+.bc-opts {
+  margin-inline: -0.625rem;
+}
+
+.bc-opts > input {
+  flex: 1 1 100%;
+  min-height: 44px;
+  padding-inline: 0.25rem;
+}
+
+/* 320 px pedigree canvas: one card column snaps so neither viewport edge rests cutting a card
+   mid-word. The 195/98 px zoom tree and the 390 px tree are outside this query. */
+@media (min-width: 16rem) and (max-width: 24rem) {
+  .pedigree-pinch-viewport {
+    scroll-snap-type: x mandatory;
+  }
+}
+
+/* Pedigree stacked tree at high zoom (browser zoom shrinks a 390 px phone to 195 px and 98 px).
+   One readable column per generation; ancestor names and IDs wrap instead of being clipped, and
+   every card button keeps a 44 x 44 px target. The 390 px 100% tree keeps its two-column grid.
+   The same rules cover the 200% and 400% zoom geometry (640x512 and 320x512 CSS). */
+@media (max-width: 40rem) and (max-height: 33rem), (max-width: 24rem) {
+  .aad-p .aad-h,
+  .aad-p .aad-b,
+  .aad-p .aad-foot {
+    padding: 0.75rem 0.5rem;
+  }
+
+  .aad-p .aad-date {
+    flex-wrap: wrap;
+    gap: 0.25rem;
+  }
+
+  .aad-p [role='group'][aria-labelledby$='-sex-label'],
+  .aad-p [role='group'][aria-labelledby$='-ownership-label'],
+  .shw-r3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .shw {
+    padding: 6px;
+  }
+
+  .shw-r,
+  .safe-area-header,
+  .ass > div,
+  .hub-task-row,
+  .hub-task-row > div:first-child,
+  .hub-task-actions,
+  .aad-p .aad-h {
+    flex-wrap: wrap;
+  }
+
+  .shw-a {
+    width: 100%;
+  }
+
+  .safe-area-header > a {
+    white-space: normal;
+    flex: 1 1 0;
+  }
+
+  .ass {
+    padding: 0.25rem;
+  }
+
+  .ass select {
+    flex: 1 1 100%;
+    padding-inline: 0.25rem;
+    min-height: 44px;
+    font-size: 10px !important;
+  }
+
+  /* Species hub task row at high zoom: the row wraps its own parts instead of leaving the
+     copy-link and delete buttons off the page, and each action keeps a 44 px target. */
+  .hub-task-row > div:first-child > div,
+  .hub-task-actions {
+    flex: 1 1 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .hub-task-actions button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .hub-tasks-card,
+  .rpt-p,
+  .rpt-c,
+  .shw-rc {
+    padding: 0.5rem;
+  }
+
+  .rpt-f > * {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .rpt-b {
+    flex-wrap: wrap;
+    padding: 0.5rem;
+  }
+
+  .rpt-k {
+    flex-wrap: wrap;
+    overflow-wrap: anywhere;
+    padding-inline: 0.25rem;
+  }
+
+  .rpt-x > button {
+    flex: 1 1 100%;
+    justify-content: center;
+    flex-wrap: wrap;
+    padding-inline: 0.35rem;
+  }
+
+  .rpt-g {
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .rpt-g select,
+  .pp-tb label > span {
+    flex: 1 1 100%;
+  }
+
+  .rpt-s input {
+    padding-left: 1.5rem;
+    padding-right: 0.25rem;
+  }
+
+  /* Print preview and certificate lightbox: keep tap targets at 44 px and let the panels scroll at high zoom. */
+  .print-preview-panel button,
+  .print-preview-panel label,
+  .print-preview-panel a {
+    min-height: 44px;
+  }
+
+  .pp-tb,
+  .print-preview-panel section > button,
+  .pp-style {
+    padding-inline: 0.25rem;
+  }
+
+  .bc-opts {
+    margin-inline: -0.75rem;
+  }
+
+  .print-preview-panel > * {
+    flex: none;
+  }
+
+  .pp-tb h2 {
+    flex: 1 1 100%;
+    font-size: 10px;
+  }
+
+  .cert-lb .text-sm {
+    font-size: 10px;
+  }
+
+  .print-preview-panel label {
+    max-width: 100%;
+    white-space: normal;
+    flex-wrap: wrap;
+  }
+
+  .print-preview-panel label select {
+    flex: 1 1 100%;
+    min-width: 44px;
+  }
+
+  .cert-lb > div {
+    margin: auto 0;
+  }
+
+  #pedigree-subject-select {
+    padding-left: 1.25rem;
+    padding-right: 0.25rem;
+  }
+
+  /* High-zoom global reflow: keep every control inside the viewport and let its text wrap. */
+  input,
+  select,
+  textarea,
+  button,
+  .aad-p input,
+  .aad-p select,
+  .aad-p textarea {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    font-size: 11px;
+  }
+
+  /*
+   * `:not([class*='min-w-'])` mirrors the `.flex-wrap` rule above (line 663): a control that
+   * declares its own minimum (an icon-only button's 24–34px hit area) must keep it, or this reset
+   * shrinks the target below the WCAG 2.5.8 floor at high zoom.
+   */
+  input:not([class*='min-w-']),
+  select:not([class*='min-w-']),
+  textarea:not([class*='min-w-']),
+  button:not([class*='min-w-']),
+  .aad-p input:not([class*='min-w-']),
+  .aad-p select:not([class*='min-w-']),
+  .aad-p textarea:not([class*='min-w-']) {
+    min-width: 0;
+  }
+
+  /*
+   * Keep the unguarded `.aad-p` field reset in `@layer base`: Tailwind utilities in
+   * `@layer utilities` override it, so a field with its own `min-w-[…]` keeps its floor.
+   */
+  @layer base {
+    .aad-p input,
+    .aad-p select,
+    .aad-p textarea {
+      min-width: 0;
+    }
+  }
+
+  button,
+  a,
+  .truncate {
+    white-space: normal;
+    overflow: visible;
+  }
+
+  /* 320 px 4-generation cards: the wrap rule above turns the ID and bottom row into two
+     lines. Tighten card line-height so the name stays at 10 px and every line stays inside
+     the 198 x 88 px border. The 390 px tree is outside this media query. */
+  .ped-card {
+    line-height: 1;
+    scroll-snap-align: start;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  .rpt-p p {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  /* 200% and 400% zoom: one-column form grids keep each value readable. Match only the
+     grid column utilities the form screens use, never `flex-col` or the calendar's `grid-cols-7`
+     tracks. */
+  [class*='grid-cols-']:not(.grid-cols-7),
+  [class*='col-span-'] {
+    grid-template-columns: 1fr;
+    grid-column: 1;
+  }
+
+  .sm\:w-56 {
+    flex: 100%;
+  }
+}
+
+/* Home hub species name keeps its 18 px heading size: the high-zoom button rule must not shrink it. */
+.hs-name {
+  font-size: 18px;
+}
+
+/* Home hub species cards at true high zoom (200% of a 390 px phone and narrower; 195 px and
+   98 px CSS widths): each card wraps its own header, alert and memo rows so Open Hub, View
+   Breeding Record, Open Memo Pad, Open All species Memo Pad and the memo close button stay on
+   the page with 44 x 44 px targets. Normal phone widths and landscape heights keep the card. */
+@media (max-width: 13rem) {
+  .hs-card {
+    padding: 0.5rem;
+  }
+
+  .hs-box {
+    padding: 0.375rem;
+  }
+
+  .hs-allmemo,
+  .hs-head,
+  .hs-actions,
+  .hs-alert,
+  .hs-memo,
+  .hs-memo-actions,
+  .hs-reorder {
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .hs-allmemo,
+  .hs-head > div:first-child,
+  .hs-actions,
+  .hs-alert > div:first-child,
+  .hs-memo > div:first-child,
+  .hs-memo-actions {
+    flex: 1 1 100%;
+  }
+
+  .hs-actions button,
+  .hs-alert > button,
+  .hs-memo-actions button,
+  .hs-reorder button {
+    min-width: 44px;
+    min-height: 44px;
+    padding-inline: 0.25rem;
+  }
+
+  .hs-allmemo {
+    width: 100%;
+    max-width: 100%;
+    min-height: 44px;
+    padding-inline: 0.25rem;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 40rem) and (max-height: 34rem) {
+  .aad-p .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  input,
+  select {
+    font-size: 7px !important;
+  }
+
+  input[type='search'] {
+    padding-left: 1.75rem !important;
+    padding-right: 1.25rem !important;
+  }
+
+  .truncate {
+    white-space: normal;
+  }
+
+  .ped-name {
+    font-size: 10px;
+  }
+}
+
+/* Phone bottom bar at true high zoom (200% of a 390 px phone and narrower): let the bar wrap
+   into rows so its labels stay readable. Normal phone widths and landscape heights keep the
+   single fixed row. */
+@media (max-width: 13rem) {
+  nav.safe-area-nav {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+    height: auto;
+  }
+
+  nav.safe-area-nav > button {
+    flex: 33.333%;
+    height: auto;
+  }
+
+  .safe-area-content {
+    padding-bottom: 0;
+  }
+}
+
+@media (max-width: 12rem) {
+  /* High-zoom tap targets: keep every interactive control at least 44 px tall. */
+  input,
+  select,
+  textarea,
+  button {
+    min-height: 44px;
+  }
+
+  /* The title keeps inline flex: 1 so the 390 px header stays on one row; at 400% zoom it stacks. */
+  .aad-t {
+    flex: 0 0 100% !important;
+  }
+
+  .aad-p .aad-h h3,
+  .aad-p .aad-h p {
+    overflow-wrap: anywhere;
+  }
+
+  .aad-p label {
+    max-width: 100%;
+    flex-wrap: wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .aad-p summary {
+    padding-inline: 0.5rem;
+    overflow-wrap: anywhere;
+  }
+
+  .aad-p button {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    flex-wrap: wrap;
+    padding-inline: 0.35rem;
+  }
+
+  .aad-act {
+    width: 100%;
+  }
+
+  .aad-act > button {
+    flex: 1 1 100%;
+  }
+
+  .ap section,
+  .ap details > div {
+    padding: 4px;
+  }
+
+  .safe-area-header {
+    padding-inline: 0;
+  }
+
+  .safe-area-header > a {
+    flex: 100%;
+  }
+
+  nav.safe-area-nav > button {
+    flex-basis: 50%;
+    font-size: 8px;
+  }
+
+  .pbtn,
+  .ped-k,
+  .shw-e {
+    overflow-wrap: anywhere;
+    padding: 0;
+  }
+
+  .pbtn {
+    flex-wrap: wrap;
+  }
+
+  .shw-e {
+    display: block;
+  }
+}
+
+/* Add Rabbit dialog at 390 px and 200%/400% zoom: trim the inner card padding so the Parents
+   selects and the More details fields use the full dialog width instead of a 54–127 px box. */
+@media (max-width: 15rem) {
+  .aad-p section,
+  .aad-p details > div,
+  .aad-p select {
+    padding-inline: 0.25rem;
+  }
+
+  .aad-p label input[type='checkbox'],
+  .aad-p label input[type='radio'] {
+    flex: none;
+  }
+}
+
+/* Add Rabbit dialog at 98 px (390 px at 400%): let the panel use the full page width, reduce
+   the field padding and shrink the hint and selected-option text so no hint or selected value
+   is cut. Text shrinks in CSS px only: at 400% zoom 3 px draws at 12 physical px. */
+@media (max-width: 8rem) {
+  .aad-ov {
+    padding-inline: 0;
+  }
+
+  .aad-p .aad-b,
+  .aad-p .aad-h,
+  .aad-p .aad-foot,
+  .aad-p input:not([type='checkbox']):not([type='radio']),
+  .aad-p select {
+    padding-inline: 0.25rem;
+  }
+
+  .aad-p input[type='search'] {
+    padding-left: 1.25rem !important;
+    padding-right: 0.25rem !important;
+  }
+
+  .aad-p ::placeholder {
+    font-size: 3px !important;
+  }
+
+  .aad-p select {
+    font-size: 3.2px !important;
+  }
+}
+
+/* Pedigree subject select at phone and zoom widths: trim the toolbar padding so the selected
+   rabbit name fits inside the select instead of being cut before the arrow. The wrapping helper
+   line under the select keeps the full name readable at 100%, 200% and 400%. */
+@media (max-width: 40rem) {
+  .ped-toolbar {
+    padding-inline: 0.25rem;
+  }
+
+  #pedigree-subject-select {
+    width: 100%;
+  }
+}
+
+@media (max-width: 15rem) {
+  .ped-toolbar {
+    margin-inline: -0.5rem;
+  }
+}
+
+@media (max-width: 8rem) {
+  .ped-toolbar {
+    margin-inline: -0.75rem;
+  }
+
+  #pedigree-subject-select {
+    font-size: 2.8px !important;
+  }
+}
+
+/* Device capability summary row on Home and the Tasks back control and Last filter at 98 px
+   (390 px at 400%): wrap the card padding, stack Details and Close under the summary, let the
+   shared back label wrap, and give the Last filter its own full-width row so the select and its
+   selected value stay on the page with 44 x 44 px targets. */
+@media (max-width: 8rem) {
+  .dc-row {
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    padding: 0.25rem;
+  }
+
+  .dc-details,
+  .dc-close {
+    flex: 1 1 100%;
+    min-width: 44px;
+    min-height: 44px;
+    padding-inline: 0.25rem;
+  }
+
+  .dc-details {
+    white-space: normal;
+  }
+
+  [data-back-control] {
+    max-width: 100%;
+    min-width: 44px;
+    min-height: 44px;
+    flex-wrap: wrap;
+    white-space: normal;
+    padding-inline: 0.25rem;
+  }
+
+  [data-back-control] > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .tick-window {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    max-width: 100%;
+    min-height: 44px;
+    padding-inline: 0.25rem;
+  }
+
+  #breeding-tick-sheet-window {
+    width: 100%;
+    max-width: 100%;
+    min-width: 44px;
+    min-height: 44px;
+    padding-inline: 0.25rem;
+  }
+}
+
+/* Shared header at 390 px and 400% zoom (98 px page): the right-hand action group wraps onto its
+   own lines so the Admin button and the Settings button stay fully inside the viewport instead of
+   being cut off by the header's overflow clip. */
+@media (max-width: 8rem) {
+  .safe-area-header > div:last-child {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+}
+
+/* Prompts Directory and the Import/Export Backup section at 390 px and 400% zoom (98 px page):
+   trim the section and card padding; stack each prompt's View Source / Hide Source button under
+   the row at full card width so its label wraps instead of collapsing into a clipped column. */
+@media (max-width: 8rem) {
+  .prompts-directory .prompt-source-toggle {
+    width: 100%;
+    padding-inline: 0.15rem;
+    flex-wrap: wrap;
+    justify-content: center;
+    text-align: center;
+  }
+}
+
+/* Settings screen at 390 px and 200% zoom (195 px page): trim the section padding and the field
+   padding, and shrink the select value and input hint text so the contact hints, the startup and
+   image-preset selects and the Google OAuth hint fit inside their fields. */
+@media (max-width: 15rem) {
+  .settings-screen section {
+    padding: 0.4rem;
+  }
+
+  .settings-screen input:not([type='checkbox']):not([type='radio']):not([type='color']),
+  .settings-screen select,
+  .import-export-screen input[aria-label='Optional Backup Copy note'] {
+    padding-inline: 0.2rem;
+  }
+
+  .settings-screen select {
+    font-size: 5px !important;
+  }
+
+  .settings-screen input::placeholder,
+  .gs-name-input::placeholder {
+    font-size: 4.5px !important;
+  }
+}
+
+/* Settings screen at 390 px and 400% zoom (98 px page): the section and inner box padding shrink
+   so every field, select and button fits the page; field text drops to tiny CSS px (9-12 physical
+   px at 400%); theme preset cards wrap their swatches and full description; the Storage card Close
+   button keeps its label on one line. */
+@media (max-width: 8rem) {
+  .settings-screen section,
+  .prompts-directory > header,
+  .prompts-directory > section,
+  .prompts-directory article,
+  #hub-section-backup {
+    padding: 0.15rem;
+  }
+
+  .settings-screen .p-4,
+  .settings-screen .p-3\.5,
+  .settings-screen .p-3,
+  .settings-screen .p-2\.5 {
+    padding: 0.12rem 0.18rem;
+  }
+
+  .settings-screen input:not([type='checkbox']):not([type='radio']):not([type='color']),
+  .settings-screen select {
+    padding-inline: 0.08rem;
+    font-size: 2.9px !important;
+  }
+
+  .settings-screen select {
+    font-size: 2.25px !important;
+  }
+
+  .settings-screen input::placeholder {
+    font-size: 2.5px !important;
+  }
+
+  .settings-screen .line-clamp-1 {
+    display: block;
+    overflow: visible;
+    -webkit-line-clamp: unset;
+  }
+
+  .settings-screen .settings-theme-preset > div:first-child {
+    flex-wrap: wrap;
+    gap: 0.1rem;
+  }
+
+  .settings-screen .settings-theme-preset > div:first-child > span:last-child {
+    flex-wrap: wrap;
+  }
+
+  .settings-screen .settings-theme-preset span,
+  .settings-screen .settings-theme-preset p {
+    font-size: 5px !important;
+  }
+
+  .settings-screen .settings-dc-close {
+    font-size: 5px !important;
+    padding-inline: 0.2rem;
+  }
+}
+
+/* Herd list at 390 px and 200% zoom (195 px page): the search row's 220 px minimums shrink to
+   the page width so the search field stays inside the viewport. */
+@media (max-width: 15rem) {
+  .herd-search,
+  .herd-search > div {
+    min-width: 0;
+  }
+
+  .herd-search input {
+    padding-right: 0.25rem;
+  }
+}
+
+/* Import/Export hub at 390 px and 200% zoom (195 px page): trim inner card padding and shrink
+   the note hint and select option text so the backup note, platform, scope, depth and animal
+   selects fit inside their fields. */
+@media (max-width: 15rem) {
+  .import-export-screen .p-3\.5 {
+    padding: 0.2rem;
+  }
+
+  .import-export-screen select {
+    padding-inline: 0.15rem;
+    font-size: 3.4px !important;
+  }
+
+  .import-export-screen input[aria-label='Optional Backup Copy note']::placeholder {
+    font-size: 4px !important;
+  }
+}
+
+/* First-run setup at 390 px and 200% zoom (195 px page): trim the farm name field padding and
+   shrink its hint so the full example fits inside the input. */
+@media (max-width: 15rem) {
+  .gs-name-input {
+    padding-inline: 0.2rem;
+    font-size: 4.5px !important;
+  }
+}
+
+/* Import/Export Backup Copy at 390 px and 400% zoom (98 px page): trim the Backup row padding,
+   shrink the row text and make each action full width so no Backup Copy control or label clips at
+   the list edge. */
+@media (max-width: 8rem) {
+  .bvx .px-3\.5 {
+    padding: 0.2rem;
+  }
+
+  .bvx .text-base,
+  .bvx button {
+    font-size: 4px;
+  }
+
+  .bvx button {
+    flex: 100%;
+    padding: 0;
+  }
+}
+
+/* Reduce GPU compositing & VRAM pressure on older/low-RAM devices and reduced-transparency preferences */
+html.pedigree-low-power [class*='backdrop-blur'] {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* Keep the Hide Module Helper tables readable on phones: every column stacks under its label
+   instead of hiding Status, Follows and Sandbox behind a sideways scroll. */
+.hider-maint-table {
+  min-width: 620px;
+}
+
+.hider-ref-table {
+  min-width: 900px;
+}
+
+@media (max-width: 48rem) {
+  .hider-table-wrap {
+    overflow-x: visible;
+  }
+
+  .hider-maint-table,
+  .hider-ref-table {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .hider-maint-table thead,
+  .hider-ref-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .hider-maint-table tbody,
+  .hider-ref-table tbody,
+  .hider-maint-table tr,
+  .hider-ref-table tr,
+  .hider-maint-table th,
+  .hider-maint-table td,
+  .hider-ref-table th,
+  .hider-ref-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .hider-maint-table tr,
+  .hider-ref-table tr {
+    padding: 0.65rem 0.75rem;
+  }
+
+  .hider-maint-table th,
+  .hider-maint-table td,
+  .hider-ref-table th,
+  .hider-ref-table td {
+    padding: 0.2rem 0;
+    text-align: left;
+  }
+
+  .hider-maint-table th[scope="row"],
+  .hider-ref-table th[scope="row"] {
+    padding-bottom: 0.35rem;
+  }
+
+  .hider-maint-table th[scope="row"]::before,
+  .hider-ref-table th[scope="row"]::before,
+  .hider-maint-table td[data-label]::before,
+  .hider-ref-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.1rem;
+    font-family: inherit;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--workspace-muted);
+  }
+
+  .hider-maint-table td[data-label="Sandbox"] button {
+    width: 100%;
+    min-height: 44px;
+  }
+}
+
+/* Shared install-offer banner at 195 px (390 px phone at 200% zoom): give Dismiss install
+   offer its own 44 x 44 px target inside the banner and let the label row wrap inside it. */
+@media (max-width: 24rem) {
+  #main-content div:has(> button[aria-label='Dismiss install offer']) {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.25rem;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  #main-content div:has(> button[aria-label='Dismiss install offer']) > button[aria-label='Dismiss install offer'] {
+    min-width: 44px;
+    min-height: 44px;
+    width: auto;
+    padding-inline: 0.25rem;
+    justify-content: center;
+  }
+}
+
+/* 98 px fit at 390 px and 400% zoom: one global narrow-width fallback. Its own media block;
+   keeps the shell padding at a quarter rem, stacks every grid and flex row one column, gives
+   controls full-column width and 44 px height, and lets every keeper word wrap inside the
+   column. The install-offer banner stacks its label and Dismiss button inside the viewport.
+   The pedigree pan canvas keeps its own zoom geometry. */
+@media (max-width: 8rem) {
+  .safe-area-inline,
+  .safe-area-header,
+  .safe-area-edges {
+    padding-left: 0.125rem;
+    padding-right: 0.125rem;
+  }
+
+  #root :where(:not(.pedigree-pinch-viewport, .pedigree-pinch-viewport *, .skip-link, .sr-only)) {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  #root :where(:not(.pedigree-pinch-viewport, .pedigree-pinch-viewport *, .skip-link, .sr-only, textarea, option)) {
+    white-space: normal;
+  }
+
+  #root [class~='grid']:not(.pedigree-pinch-viewport *),
+  #root [class~='inline-grid']:not(.pedigree-pinch-viewport *) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #root [class~='flex']:not(.pedigree-pinch-viewport *),
+  #root [class~='inline-flex']:not(.pedigree-pinch-viewport *) {
+    flex-direction: column;
+    align-items: stretch;
+    flex-wrap: nowrap;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  #root [class*='line-clamp-']:not(.pedigree-pinch-viewport *) {
+    display: block;
+    overflow: visible;
+    -webkit-line-clamp: unset;
+  }
+
+  /* Cards, sections and rows at 98 px: trim every common padding utility to a quarter of a rem. */
+  #root :is(
+      [class~='p-1'], [class~='p-1.5'], [class~='p-2'], [class~='p-2.5'], [class~='p-3'],
+      [class~='p-3.5'], [class~='p-4'], [class~='p-5'], [class~='p-6'], [class~='p-8']
+    ):not(.pedigree-pinch-viewport *):not(.sr-only) {
+    padding: 0.125rem;
+  }
+
+  #root :is(
+      [class~='px-1'], [class~='px-1.5'], [class~='px-2'], [class~='px-2.5'], [class~='px-3'],
+      [class~='px-3.5'], [class~='px-4'], [class~='px-5'], [class~='px-6'], [class~='px-8']
+    ):not(.pedigree-pinch-viewport *):not(.sr-only) {
+    padding-left: 0.125rem;
+    padding-right: 0.125rem;
+  }
+
+  #root :is(
+      [class~='py-1'], [class~='py-1.5'], [class~='py-2'], [class~='py-2.5'], [class~='py-3'],
+      [class~='py-3.5'], [class~='py-4'], [class~='py-5'], [class~='py-6'], [class~='py-8']
+    ):not(.pedigree-pinch-viewport *):not(.sr-only) {
+    padding-top: 0.125rem;
+    padding-bottom: 0.125rem;
+  }
+
+  #root :is(
+      button,
+      a[href],
+      [role='button'],
+      [role='tab'],
+      [role='option'],
+      [role='menuitem'],
+      summary,
+      select,
+      textarea,
+      input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color'])
+    ):not(.pedigree-pinch-viewport *):not(.skip-link):not(.sr-only) {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    height: auto;
+    min-height: 44px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    flex-wrap: wrap;
+  }
+
+  #root :is(input[type='checkbox'], input[type='radio'], input[type='range'], input[type='color']):not(.pedigree-pinch-viewport *):not(.sr-only) {
+    width: auto;
+    min-width: 44px;
+    min-height: 44px;
+    max-width: 100%;
+  }
+
+  #root :is(table, thead, tbody, tr, th, td):not(.pedigree-pinch-viewport *) {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  #main-content div:has(> button[aria-label='Dismiss install offer']) {
+    flex-direction: column;
+    align-items: stretch;
+    flex-wrap: nowrap;
+    gap: 0.25rem;
+    padding: 0.25rem;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  #main-content div:has(> button[aria-label='Dismiss install offer']) > :is(button, span) {
+    flex: 1 1 100%;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  #main-content button[aria-label='Dismiss install offer'] {
+    width: 100%;
+    min-width: 44px;
+    min-height: 44px;
+    padding-inline: 0.25rem;
+    justify-content: center;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  [class*='backdrop-blur'] {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+/* Bulk species migration sheet: let the closed target select wrap its whole selected value
+   (Chromium customizable select) with a bounded picker, and keep the heading words whole at
+   200% text. */
+.bsm-select {
+  appearance: base-select;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: normal;
+}
+
+.bsm-select::picker(select) {
+  appearance: base-select;
+  box-sizing: border-box;
+  max-width: calc(100vw - 1rem);
+  max-height: min(50vh, 24rem);
+  overflow-y: auto;
+}
+
+.bsm-select option {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 24rem) {
+  .bsm-heading {
+    font-size: 11px;
+    line-height: 1.2;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: normal;
+    word-break: normal;
+    hyphens: none;
+  }
+}
+
+@media print {
+  :root,
+  .dark,
+  html,
+  body,
+  #root {
+    color-scheme: light only !important;
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  * {
+    box-shadow: none !important;
+    text-shadow: none !important;
+    -webkit-print-color-adjust: economy !important;
+    print-color-adjust: economy !important;
+  }
+
+  #workspace-print-stage[data-preserve-accent-ink="true"],
+  #workspace-print-stage[data-preserve-accent-ink="true"] * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* With the print preview open, print media carries only its sheet: hide the app shell and the
+     modal chrome, and show the preview document at full page width with no frame. */
+  body.print-preview-open #root *:not(.print-preview-dialog):not(.print-preview-dialog *):not(:has(.print-preview-dialog)),
+  body.print-preview-open .print-preview-panel > *:not(.print-preview-stage) {
+    display: none !important;
+  }
+
+  body.print-preview-open #root,
+  body.print-preview-open #root *:has(.print-preview-dialog) {
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+    box-shadow: none !important;
+  }
+
+  body.print-preview-open #root *:has(.print-preview-dialog) {
+    margin: 0 !important;
+    padding: 0 !important;
+    min-height: 0 !important;
+    max-width: none !important;
+    overflow: visible !important;
+  }
+
+  body.print-preview-open .print-preview-dialog {
+    position: static !important;
+    display: block !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+  }
+
+  body.print-preview-open .print-preview-dialog > div {
+    background: #ffffff !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    width: auto !important;
+    height: auto !important;
+    max-width: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  body.print-preview-open .print-preview-stage {
+    display: block !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+  }
+
+  body.print-preview-open .print-preview-stage > div {
+    width: auto !important;
+    height: auto !important;
+  }
+
+  body.print-preview-open .print-preview-stage iframe {
+    display: block !important;
+    width: 100% !important;
+    height: 100vh !important;
+    transform: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+}
