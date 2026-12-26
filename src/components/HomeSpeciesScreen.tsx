@@ -290,8 +290,7 @@ export function HomeSpeciesScreen({
               aria-hidden="true"
             />
             <span>
-              <strong>Early testing, not finished.</strong> Your own animal data? Bad idea.
-              Keep backups; never your only copy.
+              <strong>Early testing, not finished.</strong> Use with extreme caution.
             </span>
           </div>
         </div>
