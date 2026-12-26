@@ -163,12 +163,6 @@ export function HomeWeekAheadAgenda({ v }: { v: HomeWeekAheadAgendaProps }): Rea
                   )}
                 </div>
               )}
-              {isAppRouteEnabled('ics-calendar') && store && (
-                <p className="text-[11px] text-[var(--workspace-muted)]">
-                  “Send to Google Calendar” asks first, then adds these tasks to your Google
-                  Calendar if you sign in. Nothing is sent until you confirm.
-                </p>
-              )}
               <div className={ROW_GAP}>
                 <div className="flex items-center gap-1.5">
                   <button
