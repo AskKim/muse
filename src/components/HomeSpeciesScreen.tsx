@@ -413,10 +413,20 @@ export function HomeSpeciesScreen({
           >
             Species ({snapshot.speciesProfiles.length})
           </h2>
-          <span className="text-xs text-[var(--workspace-muted)]">
-            Jump in below · scroll for more · arrows sort
-          </span>
+          {isAppRouteEnabled('memo') && onOpenAllSpeciesMemo && (
+            <button
+              type="button"
+              onClick={onOpenAllSpeciesMemo}
+              className="hs-allmemo min-h-[44px] px-4 py-2 rounded-xl bg-[var(--workspace-sage)] text-[var(--workspace-on-sage)] text-xs font-semibold inline-flex items-center gap-2"
+            >
+              <StickyNote className="w-4 h-4" aria-hidden="true" />
+              Open All Species Memo Pad
+            </button>
+          )}
         </div>
+        <p className="text-xs text-[var(--workspace-muted)]">
+          Jump in below · scroll for more · arrows sort
+        </p>
 
         {!speciesAlertRows.length && (
           <p className={MUTED_XS}>No species yet; add one.</p>
@@ -492,16 +502,6 @@ export function HomeSpeciesScreen({
             Choose a livestock species to open its isolated workspace hub, manage records, or
             reorder cards to match your daily task route.
           </p></>)}
-          {isAppRouteEnabled('memo') && onOpenAllSpeciesMemo && (
-            <button
-              type="button"
-              onClick={onOpenAllSpeciesMemo}
-              className="hs-allmemo min-h-[44px] px-4 py-2 rounded-xl bg-[var(--workspace-sage)] text-[var(--workspace-on-sage)] text-xs font-semibold inline-flex items-center gap-2"
-            >
-              <StickyNote className="w-4 h-4" aria-hidden="true" />
-              Open All Species Memo Pad
-            </button>
-          )}
         </div>
       </section>
 
