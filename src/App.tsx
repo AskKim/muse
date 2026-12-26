@@ -31,6 +31,7 @@ import {
   Settings,
   ShieldAlert,
   ShieldCheck,
+  StickyNote,
   WifiOff,
 } from "lucide-react";
 import {
@@ -925,6 +926,11 @@ export default function App({ bridge, storageAdapter }: AppProps = {}) {
                       <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />{label}
                     </button>
                   ))}
+                  {isAppRouteEnabled("memo") && (
+                    <button type="button" role="menuitem" onClick={() => { setShowTopMenu(false); store.openAllSpeciesMemo(); }} className="w-full min-h-11 flex items-center gap-3 rounded-xl px-3 text-left text-sm font-medium hover:bg-(--workspace-subtle)">
+                      <StickyNote className="w-4 h-4 shrink-0" aria-hidden="true" />Memo Pad
+                    </button>
+                  )}
                   <button type="button" role="menuitem" aria-disabled="true" title="Search (coming soon)" className="w-full min-h-11 flex items-center gap-3 rounded-xl px-3 text-left text-sm font-medium opacity-60 cursor-default" style={{ borderStyle: "dashed" }}>
                     <Search className="w-4 h-4 shrink-0" aria-hidden="true" />Search (coming soon)
                   </button>
