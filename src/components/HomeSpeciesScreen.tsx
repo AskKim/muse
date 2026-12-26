@@ -14,7 +14,6 @@
 
 import {
   AlertTriangle,
-  ArrowLeftRight,
   Check,
   Plus,
   ShieldAlert,
@@ -446,7 +445,7 @@ export function HomeSpeciesScreen({
           )}
         </div>
 
-        {/* Add Species & Import/Export Hub CTAs below all species cards */}
+        {/* Add Species CTA below all species cards (Import/Export lives in the menu) */}
         <div className="pt-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
           <button
             type="button"
@@ -457,16 +456,6 @@ export function HomeSpeciesScreen({
             Add Species (Configure Livestock &amp; Prefix in Settings)
           </button>
 
-          {onOpenImportExportHub && (
-            <button
-              type="button"
-              onClick={() => onOpenImportExportHub('all')}
-              className="w-full min-h-[48px] px-5 py-3 rounded-2xl border border-[var(--workspace-border)] bg-[var(--workspace-surface)] hover:border-[var(--workspace-sage)] hover:bg-[var(--workspace-subtle)]/50 text-xs font-semibold text-[var(--workspace-ink)] inline-flex items-center justify-center gap-2 transition-colors"
-            >
-              <ArrowLeftRight className={SAGE_ICON} aria-hidden="true" />
-              Open Import / Export
-            </button>
-          )}
         </div>
       </section>
       {/* Secondary workspace intro and summary. It sits directly after the title header and
