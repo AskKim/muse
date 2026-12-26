@@ -282,14 +282,14 @@ export function HomeSpeciesScreen({
               to first run. Plain keeper language, strongly worded. */}
           <div
             role="note"
-            className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-[var(--workspace-terracotta-tint)] border-2 border-[var(--workspace-terracotta)] text-[13px] leading-snug text-[var(--workspace-ink)]"
+            className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[var(--workspace-terracotta-tint)] border-2 border-[var(--workspace-terracotta)] text-[13px] leading-snug text-[var(--workspace-ink)]"
           >
             <AlertTriangle
               className="w-4 h-4 text-[var(--workspace-terracotta)] mt-0.5 shrink-0"
               aria-hidden="true"
             />
             <span>
-              <strong>Early testing, not finished.</strong> Use with extreme caution.
+              <strong>Early testing</strong> — use with extreme caution.
             </span>
           </div>
         </div>
