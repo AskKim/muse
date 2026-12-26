@@ -35,6 +35,7 @@ import { FIRST_ANIMAL_DOOR_KEY } from '../domain/models';
 import { getSafeSessionStorage } from '../app/ports/storageProbes';
 import { countSpeciesTestingRecords, todayDateIso } from '../domain/models';
 import { HomeWeekAheadAgenda } from './home/HomeWeekAheadAgenda';
+import { HomeSummaryStrip } from './home/HomeSummaryStrip';
 import { HomeSpeciesCard } from './home/HomeSpeciesCard';
 import { ALERT_ICON, ALERT_ROW, HEADING, MUTED_XS, ROW_GAP, SAGE_ICON } from './home/homeClasses';
 import { DeviceCapabilityCard } from './DeviceCapabilityCard';
@@ -78,6 +79,7 @@ export function HomeSpeciesScreen({
   const [draggedSpeciesId, setDraggedSpeciesId] = useState<string | null>(null);
   const [dragOverSpeciesId, setDragOverSpeciesId] = useState<string | null>(null);
   const [agendaOpen, setAgendaOpen] = useState(false);
+  const [summaryPicker, setSummaryPicker] = useState<'gestations' | 'tasks' | null>(null);
   const [agendaHorizonDays, setAgendaHorizonDays] = useState<7 | 14 | 31>(7);
   const [agendaSpeciesFilter, setAgendaSpeciesFilter] = useState<string>('');
   // The first-run prompt starts empty: a pre-filled "Copper Creek" read like the app had already
@@ -302,6 +304,11 @@ export function HomeSpeciesScreen({
           </div>
         </div>
       </section>
+
+      {/* Four-item strip back fairly high: Species / Gestations / Open Tasks / Startup. */}
+      {snapshot.speciesProfiles.length > 0 && (
+        <HomeSummaryStrip v={[snapshot, breedingEnabled, tasksEnabled, summaryPicker, setSummaryPicker, onOpenSpecies, onOpenSettings, () => speciesHeadingRef.current?.focus()]} />
+      )}
 
       {/* Multi-Species Week-Ahead Workspace Agenda (All Added Species) */}
       {tasksEnabled && snapshot.speciesProfiles.length > 0 && (
