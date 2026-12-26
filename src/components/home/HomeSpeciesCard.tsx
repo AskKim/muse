@@ -2,7 +2,7 @@
  * @license
  * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * PART 1 — FOR HUMANS: One Home species card: drag grip, linked species name, sample badge, card number, Open Hub button and reorder arrows, with its alert boxes beneath.
+ * PART 1 — FOR HUMANS: One Home species card: drag grip, linked species name, card number, Open Hub button and reorder arrows, with its alert boxes beneath.
  * PART 2 — FOR AI / DEVELOPERS:
  *
  * Presentational species card of `HomeSpeciesScreen`. The screen keeps drag state, card order and every alert row; the JSX here is the card cut out of the screen unchanged.
@@ -20,7 +20,6 @@ export function HomeSpeciesCard(
   row: HomeSpeciesAlertRow,
   index: number,
   totalSpecies: number,
-  sampleCount: number,
   draggedSpeciesId: string | null,
   dragOverSpeciesId: string | null,
   onDragStartCard: () => void,
@@ -92,7 +91,7 @@ export function HomeSpeciesCard(
                       >
                         <GripVertical className="w-4 h-4" />
                       </span>
-                      {/* Two rows: the name button, then the sample badge beside the card index. */}
+                      {/* Two rows: the name button, then the card index. */}
                       <div className="min-w-0 flex-1 space-y-1">
                         <h3 className="font-display text-lg font-semibold leading-snug min-w-0">
                           {dashboardEnabled ? (
@@ -109,14 +108,6 @@ export function HomeSpeciesCard(
                           )}
                         </h3>
                         <div className="flex flex-nowrap items-center gap-1.5 min-w-0">
-                          {sampleCount > 0 && (
-                            <span
-                              title="This species still holds sample records — remove them from the sample-data strip"
-                              className="text-[10px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded-md bg-[var(--workspace-sage-tint)] text-[var(--workspace-sage)] border border-[var(--workspace-sage)]/40 shrink-0 whitespace-nowrap"
-                            >
-                              Sample · {sampleCount.toLocaleString()}
-                            </span>
-                          )}
                           <span className="text-[11px] font-mono text-[var(--workspace-muted)] tabular-nums shrink-0">
                             #{index + 1}
                           </span>

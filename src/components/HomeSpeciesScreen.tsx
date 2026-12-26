@@ -33,7 +33,7 @@ import {
 import { isAppRouteEnabled } from '../app/ModuleHider';
 import { FIRST_ANIMAL_DOOR_KEY } from '../domain/models';
 import { getSafeSessionStorage } from '../app/ports/storageProbes';
-import { countSpeciesTestingRecords, todayDateIso } from '../domain/models';
+import { todayDateIso } from '../domain/models';
 import { HomeWeekAheadAgenda } from './home/HomeWeekAheadAgenda';
 import { HomeSummaryStrip } from './home/HomeSummaryStrip';
 import { HomeSpeciesCard } from './home/HomeSpeciesCard';
@@ -131,14 +131,6 @@ export function HomeSpeciesScreen({
   const onboardingInputId = useId();
   const today = todayDateIso();
   const showOnboarding = !snapshot.settings.workspaceNameOnboarded;
-  const sampleCountBySpecies = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const sp of snapshot.speciesProfiles) {
-      const count = countSpeciesTestingRecords(snapshot, sp.name);
-      if (count > 0) counts[sp.name.trim().toLowerCase()] = count;
-    }
-    return counts;
-  }, [snapshot]);
 
   const ignoredTaskIdSet = useMemo(
     () => new Set(snapshot.settings.ignoredTaskIds || []),
@@ -298,7 +290,7 @@ export function HomeSpeciesScreen({
               aria-hidden="true"
             />
             <span>
-              <strong>Early testing, not finished.</strong> Your own animals? Bad idea.
+              <strong>Early testing, not finished.</strong> Your own animal data? Bad idea.
               Keep backups; never your only copy.
             </span>
           </div>
@@ -436,7 +428,6 @@ export function HomeSpeciesScreen({
               row,
               index,
               snapshot.speciesProfiles.length,
-              sampleCountBySpecies[row.sp.name.trim().toLowerCase()] ?? 0,
               draggedSpeciesId,
               dragOverSpeciesId,
               () => setDraggedSpeciesId(row.sp.id),
