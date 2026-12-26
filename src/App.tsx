@@ -931,6 +931,9 @@ export default function App({ bridge, storageAdapter }: AppProps = {}) {
                       <StickyNote className="w-4 h-4 shrink-0" aria-hidden="true" />Memo Pad
                     </button>
                   )}
+                  <button type="button" role="menuitem" onClick={() => { setShowTopMenu(false); window.location.reload(); }} className="w-full min-h-11 flex items-center gap-3 rounded-xl px-3 text-left text-sm font-medium hover:bg-(--workspace-subtle)">
+                    <RefreshCw className="w-4 h-4 shrink-0" aria-hidden="true" />Refresh app
+                  </button>
                   <button type="button" role="menuitem" aria-disabled="true" title="Search (coming soon)" className="w-full min-h-11 flex items-center gap-3 rounded-xl px-3 text-left text-sm font-medium opacity-60 cursor-default" style={{ borderStyle: "dashed" }}>
                     <Search className="w-4 h-4 shrink-0" aria-hidden="true" />Search (coming soon)
                   </button>
@@ -953,7 +956,7 @@ export default function App({ bridge, storageAdapter }: AppProps = {}) {
         <main
           id="main-content"
           tabIndex={-1}
-          className="flex-1 w-full min-w-0 max-w-7xl mx-auto safe-area-inline pt-5 space-y-5 focus:outline-none"
+          className="flex-1 w-full min-w-0 max-w-7xl mx-auto safe-area-inline pt-5 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:pb-5 space-y-5 focus:outline-none"
         >
           {/* Actionable Error / Quota / Persistence Failure Recovery Banner */}
           {store.errorMessage && (
