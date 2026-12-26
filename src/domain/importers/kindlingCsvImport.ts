@@ -1,0 +1,337 @@
+/**
+ * @license
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * PART 1 — FOR HUMANS: Reads the kindling spreadsheet this app writes back in, so a breeder can
+ * keep their litter history in Excel and bring it home again.
+ * PART 2 — FOR AI / DEVELOPERS:
+ *
+ * One reader, no second format: it accepts the headers `kindling-records-csv` writes. A row whose
+ * dam or sire is not in the herd is REFUSED with the line number and the missing name, because a
+ * silent skip loses a litter and nobody finds out.
+ */
+
+import type { Animal, BreedingRecord } from '../models';
+import { collectSampleManagedAnimalIds, kindlingBeforeParentBirthMessage } from '../models/helpers';
+import { MAX_CSV_ROWS, MAX_CSV_TEXT_BYTES } from '../inputSanitization';
+import { normalizeFlexibleDateIso } from '@engine/codecs/archiveAndCsvUtils';
+
+interface KindlingImportRow {
+  line: number;
+  species: string;
+  sireId: string;
+  damId: string;
+  sireName: string;
+  damName: string;
+  bredDateIso: string;
+  expectedDueDateIso: string;
+  actualBirthDateIso: string;
+  status: BreedingRecord['status'];
+  liveCount: number;
+  stillbornCount: number;
+  fosteredCount: number;
+  weanedCount: number;
+  notes: string;
+}
+
+/** A row the import refused, in words a breeder can act on. */
+export interface KindlingImportSkip {
+  line: number;
+  reason: string;
+}
+
+/** The statuses the app has; a file that says Kindled or Palpated maps onto the nearest one. */
+const STATUSES: BreedingRecord['status'][] = ['Planned', 'Bred', 'Palpated Positive', 'Born', 'Weaned', 'Missed'];
+
+/** Splits RFC-4180 text into cells: quotes group commas and doubled quotes are one quote. */
+function splitCells(line: string): string[] {
+  const cells: string[] = [];
+  let cell = '';
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (quoted) {
+      if (ch === '"' && line[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else if (ch === '"') quoted = false;
+      else cell += ch;
+    } else if (ch === '"' && cell === '') quoted = true;
+    else if (ch === ',') {
+      cells.push(cell);
+      cell = '';
+    } else cell += ch;
+  }
+  cells.push(cell);
+  return cells;
+}
+
+export const KINDLING_CSV_TOO_LARGE = 'Kindling CSV is too large; split it and try again.';
+
+function tooManyRows(): Error {
+  return new Error(`Kindling CSV has more than ${MAX_CSV_ROWS.toLocaleString('en-US')} rows; split it and try again.`);
+}
+
+/** Reads a whole file: a quoted cell may hold a line break, so rows are joined, not split blindly. */
+function readRows(raw: string): string[] {
+  if (new TextEncoder().encode(raw).byteLength > MAX_CSV_TEXT_BYTES) {
+    throw new Error(KINDLING_CSV_TOO_LARGE);
+  }
+  const rows: string[] = [];
+  const pushKindlingRow = (value: string) => {
+    if (!value.trim()) return;
+    rows.push(value.replace(/\r$/, ''));
+    if (rows.length > MAX_CSV_ROWS + 1) throw tooManyRows();
+  };
+  let row = '';
+  let quoted = false;
+  let cellStart = true;
+  const text = raw.replace(/^\uFEFF/, '');
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch === '"' && text[i + 1] === '"') {
+        row += '""';
+        i++;
+        continue;
+      }
+      if (ch === '"') quoted = false;
+      row += ch;
+      continue;
+    }
+    if (ch === '"' && cellStart) quoted = true;
+    if (ch === '\n') {
+      pushKindlingRow(row);
+      row = '';
+      cellStart = true;
+      continue;
+    }
+    cellStart = ch === ',';
+    row += ch;
+  }
+  pushKindlingRow(row);
+  return rows;
+}
+
+const kindlingNorm = (value: string) => value.trim().toLowerCase();
+/** A litter count is a small whole number; anything else refuses the row. */
+const kindlingCount = (value: string): number | null => {
+  if (!value) return 0;
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 0 && n <= 1000 ? n : null;
+};
+
+/**
+ * Parses the kindling CSV. `animalIndex` is the whole herd; dam and sire are matched by name
+ * first, then by ear ID / tattoo, and a row with either missing parent is refused, never dropped.
+ */
+function parseKindlingCsv(
+  raw: string,
+  animals: Animal[]
+): { rows: KindlingImportRow[]; skipped: KindlingImportSkip[] } {
+  const rows = readRows(raw);
+  if (rows.length === 0) return { rows: [], skipped: [] };
+  const header = splitCells(rows[0]).map(kindlingNorm);
+  const kindlingHeaderIndex = (...names: string[]) => {
+    for (const name of names) {
+      const i = header.indexOf(name);
+      if (i >= 0) return i;
+    }
+    return -1;
+  };
+  const cols = {
+    species: kindlingHeaderIndex('species'),
+    sire: kindlingHeaderIndex('sire'),
+    dam: kindlingHeaderIndex('dam'),
+    bred: kindlingHeaderIndex('bred_date', 'bred'),
+    due: kindlingHeaderIndex('due_date', 'due'),
+    kindled: kindlingHeaderIndex('kindled_date', 'kindled'),
+    status: kindlingHeaderIndex('status'),
+    live: kindlingHeaderIndex('live_born', 'live'),
+    stillborn: kindlingHeaderIndex('stillborn'),
+    fostered: kindlingHeaderIndex('fostered'),
+    weaned: kindlingHeaderIndex('weaned'),
+    notes: kindlingHeaderIndex('notes'),
+  };
+  const findAnimal = (
+    ref: string,
+    sex: 'Male' | 'Female'
+  ): { animal?: Animal; ambiguous?: boolean; wrongSex?: Animal } => {
+    const key = kindlingNorm(ref);
+    if (!key) return {};
+    const byName = animals.filter((a) => kindlingNorm(a.name) === key);
+    const byTag = animals.filter((a) => kindlingNorm(a.tattoo) === key);
+    const pool = byName.length > 0 ? byName : byTag;
+    if (pool.length === 0) return {};
+    const sexOk = pool.filter((a) => !a.sex || a.sex === 'Unknown' || a.sex === sex);
+    if (sexOk.length === 0) return { wrongSex: pool[0] };
+    if (sexOk.length > 1) return { ambiguous: true };
+    return { animal: sexOk[0] };
+  };
+
+  const parsed: KindlingImportRow[] = [];
+  const skipped: KindlingImportSkip[] = [];
+  for (let i = 1; i < rows.length; i++) {
+    const cells = splitCells(rows[i]);
+    const value = (index: number) => (index >= 0 ? (cells[index] || '').trim() : '');
+    const line = i + 1;
+    const sireRef = value(cols.sire);
+    const damRef = value(cols.dam);
+    const sireHit = findAnimal(sireRef, 'Male');
+    const damHit = findAnimal(damRef, 'Female');
+    const refuse = (reason: string) => skipped.push({ line, reason });
+    if (damHit.ambiguous) { refuse(`dam "${damRef}" matches more than one animal in the herd; use the ear tag`); continue; }
+    if (sireHit.ambiguous) { refuse(`sire "${sireRef}" matches more than one animal in the herd; use the ear tag`); continue; }
+    if (damHit.wrongSex) { refuse(`dam "${damRef}" is recorded as ${damHit.wrongSex.sex}, not Female`); continue; }
+    if (sireHit.wrongSex) { refuse(`sire "${sireRef}" is recorded as ${sireHit.wrongSex.sex}, not Male`); continue; }
+    const dam = damHit.animal;
+    const sire = sireHit.animal;
+    if (!dam) { refuse(`dam "${damRef || 'blank'}" is not in the herd`); continue; }
+    if (!sire) { refuse(`sire "${sireRef || 'blank'}" is not in the herd`); continue; }
+    if (sire.id === dam.id) { refuse('sire and dam are the same animal'); continue; }
+    if (kindlingNorm(sire.species) !== kindlingNorm(dam.species)) {
+      refuse(`sire is a ${sire.species} and dam is a ${dam.species}`); continue;
+    }
+    const rowSpecies = value(cols.species);
+    if (rowSpecies && kindlingNorm(rowSpecies) !== kindlingNorm(dam.species)) {
+      refuse(`row says species "${rowSpecies}" but the parents are ${dam.species}`); continue;
+    }
+    const dates = {
+      bred: value(cols.bred), due: value(cols.due), kindled: value(cols.kindled),
+    };
+    const iso = {
+      bred: normalizeFlexibleDateIso(dates.bred),
+      due: normalizeFlexibleDateIso(dates.due),
+      kindled: normalizeFlexibleDateIso(dates.kindled),
+    };
+    const badDate = (Object.keys(dates) as Array<keyof typeof dates>).find(
+      (k) => dates[k] && !iso[k]
+    );
+    if (badDate) { refuse(`${badDate} date "${dates[badDate]}" could not be read`); continue; }
+    if (iso.bred && iso.due && iso.due < iso.bred) { refuse('due date is before the bred date'); continue; }
+    if (iso.bred && iso.kindled && iso.kindled < iso.bred) { refuse('kindled date is before the bred date'); continue; }
+    const counts = {
+      live: kindlingCount(value(cols.live)),
+      stillborn: kindlingCount(value(cols.stillborn)),
+      fostered: kindlingCount(value(cols.fostered)),
+      weaned: kindlingCount(value(cols.weaned)),
+    };
+    const badCount = (Object.keys(counts) as Array<keyof typeof counts>).find(
+      (k) => counts[k] === null
+    );
+    if (badCount) {
+      refuse(`${badCount} count "${value(cols[badCount])}" is not a small whole number`);
+      continue;
+    }
+    const rawStatus = value(cols.status);
+    const statusAlias: Record<string, BreedingRecord['status']> = {
+      kindled: 'Born', palpated: 'Palpated Positive',
+    };
+    const status =
+      STATUSES.find((known) => kindlingNorm(known) === kindlingNorm(rawStatus)) ||
+      statusAlias[kindlingNorm(rawStatus)] ||
+      (rawStatus ? undefined : iso.kindled ? 'Born' : 'Bred');
+    if (!status) { refuse(`status "${rawStatus}" is not a known breeding status`); continue; }
+    parsed.push({
+      line,
+      species: value(cols.species) || dam.species || 'Rabbit',
+      sireId: sire.id,
+      damId: dam.id,
+      sireName: sire.name,
+      damName: dam.name,
+      bredDateIso: iso.bred,
+      expectedDueDateIso: iso.due,
+      actualBirthDateIso: iso.kindled,
+      status,
+      liveCount: counts.live as number,
+      stillbornCount: counts.stillborn as number,
+      fosteredCount: counts.fostered as number,
+      weanedCount: counts.weaned as number,
+      notes: value(cols.notes),
+    });
+  }
+  return { rows: parsed, skipped };
+}
+
+/** True when this exact pairing, on this exact bred date, is already on record. */
+function isSameLitter(
+  row: Pick<KindlingImportRow, 'damId' | 'sireId' | 'bredDateIso'>,
+  existing: Pick<BreedingRecord, 'damId' | 'sireId' | 'bredDateIso'>
+): boolean {
+  return (
+    existing.damId === row.damId &&
+    existing.sireId === row.sireId &&
+    (existing.bredDateIso || '') === (row.bredDateIso || '')
+  );
+}
+
+/** What one file would add: the records to save, the rows already here, and the refusals. */
+export function planKindlingImport(
+  raw: string,
+  animals: Animal[],
+  breedings: Pick<BreedingRecord, 'damId' | 'sireId' | 'bredDateIso'>[],
+  stamp: { nowIso: string; newId: () => string }
+): {
+  records: BreedingRecord[];
+  existing: number;
+  skipped: KindlingImportSkip[];
+  /** Imported records with a sample parent: their offspring will be sample data too. */
+  sampleParentRecords: number;
+  /** Ids of those records, so the keeper can skip just the sample-parent rows before saving. */
+  sampleParentRecordIds: string[];
+} {
+  const { rows, skipped } = parseKindlingCsv(raw, animals);
+  const known = [...breedings];
+  const records: BreedingRecord[] = [];
+  let existing = 0;
+  for (const row of rows) {
+    const parentBirthRefusal = kindlingBeforeParentBirthMessage(
+      row.actualBirthDateIso,
+      animals,
+      row
+    );
+    if (parentBirthRefusal) {
+      skipped.push({ line: row.line, reason: parentBirthRefusal });
+      continue;
+    }
+    if (known.some((b) => isSameLitter(row, b))) {
+      existing++;
+      continue;
+    }
+    const record: BreedingRecord = {
+      id: stamp.newId(),
+      species: row.species,
+      sireId: row.sireId,
+      damId: row.damId,
+      sireName: row.sireName,
+      damName: row.damName,
+      bredDateIso: row.bredDateIso,
+      expectedDueDateIso: row.expectedDueDateIso,
+      actualBirthDateIso: row.actualBirthDateIso,
+      status: row.status,
+      notes: row.notes,
+      liveCount: row.liveCount,
+      stillbornCount: row.stillbornCount,
+      fosteredCount: row.fosteredCount,
+      weanedCount: row.weanedCount,
+      offspringCreated: false,
+      projectedCoiPercent: 0,
+      _rev: 1,
+      createdAt: stamp.nowIso,
+      updatedAt: stamp.nowIso,
+    };
+    known.push(record);
+    records.push(record);
+  }
+  const sampleManagedIds = collectSampleManagedAnimalIds(animals);
+  const sampleParentRecordIds = records
+    .filter((r) => sampleManagedIds.has(r.sireId) || sampleManagedIds.has(r.damId))
+    .map((r) => r.id);
+  return {
+    records,
+    existing,
+    skipped,
+    sampleParentRecords: sampleParentRecordIds.length,
+    sampleParentRecordIds,
+  };
+}

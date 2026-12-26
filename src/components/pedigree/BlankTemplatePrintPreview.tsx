@@ -1,0 +1,136 @@
+/**
+ * @license
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * PART 1 — FOR HUMANS: The blank-template print preview modal (generation and farm-header options) plus its PDF download.
+ * PART 2 — FOR AI / DEVELOPERS:
+ *
+ * Interactive 3- to 8-Generation Pedigree Tree Explorer (`Pedigree`).
+ *
+ * Strictly scoped to `activeData.speciesProfile.name`. Features:
+ * - 3/4/5/6/7/8-gen depth selector
+ * - Native two-finger pinch-to-zoom (`touch-action: none`) + pan & +/- zoom controls (25%–200%)
+ * - Active-first parent linking with optional "Include Archived" toggle
+ * - Optional primary animal photo embedding in exported formal `.HTM` / PDF pedigrees
+ */
+
+
+import {
+  buildBlankPedigreeTemplateFileName,
+  buildDefaultBreederContactLine,
+  generateBlankPedigreeHtml,
+} from '../../domain/syncAndExports';
+
+
+import { PrintPreviewModal } from './../PrintPreviewModal';
+
+import type { PedigreeScreenModel } from './pedigreeTypes';
+
+/**
+ * PART 2 — FOR AI / DEVELOPERS: the blank-template print preview modal (generation and farm-header options) plus its PDF download. Moved verbatim from `PedigreeScreen`; every value it
+ * reads arrives through the Pick below, so the markup and its class names are unchanged.
+ */
+type BlankTemplatePrintPreviewProps = Pick<
+  PedigreeScreenModel,
+  | 'blankTemplateOptions'
+  | 'generations'
+  | 'onUpdateBreederLogo'
+  | 'pedigreePrintOptions'
+  | 'setBlankTemplateOptions'
+  | 'setPedigreePrintOptions'
+  | 'setShowBlankTemplateModal'
+  | 'settings'
+  | 'showBlankTemplateModal'
+  | 'speciesProfile'
+>;
+
+export function BlankTemplatePrintPreview(props: BlankTemplatePrintPreviewProps) {
+  const { blankTemplateOptions, generations, onUpdateBreederLogo, pedigreePrintOptions, setBlankTemplateOptions, setPedigreePrintOptions, setShowBlankTemplateModal, settings, showBlankTemplateModal, speciesProfile } = props;
+
+  const blankTemplateModalEl = showBlankTemplateModal ? (() => {
+    const effectiveContactLine =
+      pedigreePrintOptions.breederContactLine || buildDefaultBreederContactLine(settings);
+    const blankOptionsPayload = {
+      generations: blankTemplateOptions.generations,
+      includeFarmHeader: blankTemplateOptions.includeFarmHeader,
+      orientation: pedigreePrintOptions.orientation,
+      colorPreset: pedigreePrintOptions.colorPreset,
+      borderStyle: pedigreePrintOptions.borderStyle,
+      breederContactLine: effectiveContactLine,
+      showBreederLogo: pedigreePrintOptions.showBreederLogo,
+      breederLogoDataUrl: pedigreePrintOptions.breederLogoDataUrl,
+      speciesName: speciesProfile.name,
+    };
+    const blankFilename = buildBlankPedigreeTemplateFileName(
+      blankTemplateOptions.generations,
+      speciesProfile.name
+    );
+    return (
+      <PrintPreviewModal
+        title={`Blank ${blankTemplateOptions.generations}-Generation Pedigree Template — ${speciesProfile.name}`}
+        filename={blankFilename}
+        htmlContent={generateBlankPedigreeHtml(settings, blankOptionsPayload, speciesProfile)}
+        pedigreePrintOptions={pedigreePrintOptions}
+        onChangePedigreePrintOptions={setPedigreePrintOptions}
+        breederLogoDataUrl={settings.breederLogoDataUrl}
+        onUpdateBreederLogo={onUpdateBreederLogo}
+        onDownloadPdf={async () => {
+          const { buildAndDownloadBlankPedigreePdf } = await import('../../app/pedigreePdfActions');
+          await buildAndDownloadBlankPedigreePdf({
+            settings,
+            speciesProfile,
+            options: blankOptionsPayload,
+            pdfFilename: `${blankFilename.replace(/\.html?$/i, '')}.pdf`,
+          });
+        }}
+        extraToolbarContent={
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[var(--workspace-muted)] font-medium break-words">Generations:</span>
+              <div className="inline-flex items-center p-0.5 rounded-lg bg-[var(--workspace-surface)] border border-[var(--workspace-border)]">
+                {([3, 4, 5, 6] as const).map((g) => (
+                  <button
+                    key={g}
+                    type="button"
+                    aria-pressed={blankTemplateOptions.generations === g}
+                    onClick={() =>
+                      setBlankTemplateOptions((prev) => ({ ...prev, generations: g }))
+                    }
+                    className={`min-h-[44px] px-2 py-0.5 rounded-md text-xs font-medium ${
+                      blankTemplateOptions.generations === g
+                        ? 'bg-[var(--workspace-accent-fill)] text-[var(--workspace-accent-on-fill)]'
+                        : 'text-[var(--workspace-muted)] hover:text-[var(--workspace-ink)]'
+                    }`}
+                  >
+                    {g}G
+                  </button>
+                ))}
+              </div>
+            </div>
+            <p className="text-[var(--workspace-muted)]">
+              Three generations is what ARBA registration needs, and a fourth is hard to
+              hand-write.
+            </p>
+            <label className="min-h-[44px]! inline-flex items-center gap-1.5 cursor-pointer text-[var(--workspace-ink)] font-medium">
+              <input
+                type="checkbox"
+                checked={blankTemplateOptions.includeFarmHeader}
+                onChange={(e) =>
+                  setBlankTemplateOptions((prev) => ({
+                    ...prev,
+                    includeFarmHeader: e.target.checked,
+                  }))
+                }
+                className="accent-[var(--workspace-sage)]"
+              />
+              <span>Include farm / breeder header</span>
+            </label>
+          </div>
+        }
+        onClose={() => setShowBlankTemplateModal(false)}
+      />
+    );
+  })() : null;
+
+  return <>{blankTemplateModalEl}</>;
+}

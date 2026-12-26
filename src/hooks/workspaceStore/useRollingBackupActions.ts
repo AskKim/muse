@@ -1,0 +1,171 @@
+/**
+ * @license
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * PART 1 — FOR HUMANS: The rolling local backup - the one the app always has, even when the file-system storage is unavailable.
+ * PART 2 — FOR AI / DEVELOPERS:
+ *
+ * Rolling IndexedDB backup actions, extracted from `useWorkspaceStore` as a sub-hook.
+ *
+ * The rolling vault is the destination the app always has, even when OPFS is missing, so its
+ * restore path is the one users can always reach. It mirrors the OPFS restore order minus the
+ * species switch and migration note: safety snapshot, photo-cache clear, replace with bookkeeping
+ * stripped, sync/reminder clear, reload. Unlike the OPFS path it keeps the currently selected
+ * species — the rolling snapshot was written by this same app instance, so the selection is still
+ * meaningful.
+ */
+import { useCallback } from 'react';
+import { formatAnimalCountsByHerd, type WorkspaceSnapshot } from '../../domain/models';
+import {
+  deleteRollingSnapshotBackup,
+  loadRollingSnapshotBackup,
+} from '../../storage/storageProtection';
+import { runDestructiveRestore } from './restoreOrchestrator';
+import type { SliceRestorePorts } from './slicePorts';
+import { runMutation } from './slicePorts';
+
+/** The rolling-vault primitives this slice calls. */
+export interface RollingBackupStoragePort {
+  loadRollingSnapshotBackup: typeof loadRollingSnapshotBackup;
+  deleteRollingSnapshotBackup: typeof deleteRollingSnapshotBackup;
+}
+
+const ROLLING_BACKUP_STORAGE_PORT: RollingBackupStoragePort = {
+  loadRollingSnapshotBackup,
+  deleteRollingSnapshotBackup,
+};
+
+export interface RollingBackupDeps extends SliceRestorePorts {
+  notify: (message: string) => void;
+  reportPersistenceFailure: (action: string, error: unknown) => void;
+  snapshotRef: { current: WorkspaceSnapshot | null };
+  reloadFromAdapter: () => Promise<void>;
+  enqueueStoreMutation: <T>(task: () => Promise<T>) => Promise<T>;
+  /** Reads back what the adapter committed; enables post-restore row-count verification. */
+  readCommittedSnapshot?: () => Promise<WorkspaceSnapshot | null>;
+  /** Test seam; production leaves this unset to use the real rolling-vault module. */
+  storage?: RollingBackupStoragePort;
+}
+
+const resolveRollingBackupStorage = (deps: RollingBackupDeps): RollingBackupStoragePort =>
+  deps.storage ?? ROLLING_BACKUP_STORAGE_PORT;
+
+async function restoreRollingBackupUnqueued(
+  deps: RollingBackupDeps,
+  key: string
+): Promise<void> {
+  await runDestructiveRestore(
+    {
+      snapshotRef: deps.snapshotRef,
+      wipedRecoveryDetected: deps.wipedRecoveryDetected,
+      saveSafetyRollingBackup: deps.saveSafetyRollingBackup,
+      clearPhotoCache: deps.clearPhotoCache,
+      replaceSnapshot: deps.replaceSnapshot,
+      clearLocalSyncAndBackupReminderState: deps.clearLocalSyncAndBackupReminderState,
+      clearWipedRecoveryContext: deps.clearWipedRecoveryContext,
+      reloadFromAdapter: deps.reloadFromAdapter,
+      readCommittedSnapshot: deps.readCommittedSnapshot,
+      notify: deps.notify,
+      reportPersistenceFailure: deps.reportPersistenceFailure,
+    },
+    {
+      action: 'restore rolling snapshot',
+      missingMessage: 'Could not load that Backup Copy. Try again.',
+      safetyNote: 'Backup Copy before restore',
+      verifyRowCounts: true,
+      verifyChecksum: true,
+      successMessage: ({ snapshot }) =>
+        `Restored Backup Copy: ${formatAnimalCountsByHerd(snapshot.animals)}.`,
+    },
+    async () => {
+      const snap = await resolveRollingBackupStorage(deps).loadRollingSnapshotBackup(key);
+      return snap ? { snapshot: snap } : null;
+    }
+  );
+}
+
+/** Restore a rolling snapshot, serialized with every other store mutation. */
+export function restoreRollingBackupAction(deps: RollingBackupDeps, key: string): Promise<void> {
+  return runMutation(deps, () => restoreRollingBackupUnqueued(deps, key));
+}
+
+/** Delete a rolling snapshot and refresh the vault listing. */
+export async function deleteRollingBackupAction(
+  deps: RollingBackupDeps,
+  key: string
+): Promise<void> {
+  const removed = await resolveRollingBackupStorage(deps).deleteRollingSnapshotBackup(key);
+  await deps.refreshVaultAndColdStore();
+  if (!removed) {
+    deps.reportPersistenceFailure('delete rolling backup', 'Delete failed.');
+    return;
+  }
+  deps.notify('Removed local Backup Copy.');
+}
+
+interface RollingBackupActions {
+  restoreRollingBackupByKey: (key: string) => Promise<void>;
+  deleteRollingIdbBackupByKey: (key: string) => Promise<void>;
+}
+
+export function useRollingBackupActions(deps: RollingBackupDeps): RollingBackupActions {
+  const {
+    notify,
+    reportPersistenceFailure,
+    snapshotRef,
+    wipedRecoveryDetected,
+    saveSafetyRollingBackup,
+    clearPhotoCache,
+    replaceSnapshot,
+    clearLocalSyncAndBackupReminderState,
+    clearWipedRecoveryContext,
+    reloadFromAdapter,
+    refreshVaultAndColdStore,
+    enqueueStoreMutation,
+    readCommittedSnapshot,
+    storage,
+  } = deps;
+
+  const actionDeps: RollingBackupDeps = {
+    notify,
+    reportPersistenceFailure,
+    snapshotRef,
+    wipedRecoveryDetected,
+    saveSafetyRollingBackup,
+    clearPhotoCache,
+    replaceSnapshot,
+    clearLocalSyncAndBackupReminderState,
+    clearWipedRecoveryContext,
+    reloadFromAdapter,
+    refreshVaultAndColdStore,
+    enqueueStoreMutation,
+    readCommittedSnapshot,
+    storage,
+  };
+
+  const restoreRollingBackupByKey = useCallback(
+    (key: string) => restoreRollingBackupAction(actionDeps, key),
+    [
+      enqueueStoreMutation,
+      snapshotRef,
+      wipedRecoveryDetected,
+      saveSafetyRollingBackup,
+      clearPhotoCache,
+      replaceSnapshot,
+      clearLocalSyncAndBackupReminderState,
+      clearWipedRecoveryContext,
+      reloadFromAdapter,
+      notify,
+      reportPersistenceFailure,
+      readCommittedSnapshot,
+      storage,
+    ]
+  );
+
+  const deleteRollingIdbBackupByKey = useCallback(
+    (key: string) => deleteRollingBackupAction(actionDeps, key),
+    [refreshVaultAndColdStore, notify, storage]
+  );
+
+  return { restoreRollingBackupByKey, deleteRollingIdbBackupByKey };
+}

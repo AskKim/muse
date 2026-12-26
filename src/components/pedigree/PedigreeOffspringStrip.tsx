@@ -1,0 +1,58 @@
+/**
+ * @license
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * PART 1 — FOR HUMANS: The quick jump strip listing the subject's offspring with their sex and tattoo.
+ * PART 2 — FOR AI / DEVELOPERS:
+ *
+ * Interactive 3- to 8-Generation Pedigree Tree Explorer (`Pedigree`).
+ *
+ * Strictly scoped to `activeData.speciesProfile.name`. Features:
+ * - 3/4/5/6/7/8-gen depth selector
+ * - Native two-finger pinch-to-zoom (`touch-action: none`) + pan & +/- zoom controls (25%–200%)
+ * - Active-first parent linking with optional "Include Archived" toggle
+ * - Optional primary animal photo embedding in exported formal `.HTM` / PDF pedigrees
+ */
+
+
+
+import type { PedigreeScreenModel } from './pedigreeTypes';
+
+/**
+ * PART 2 — FOR AI / DEVELOPERS: the quick jump strip listing the subject's offspring with their sex and tattoo. Moved verbatim from `PedigreeScreen`; every value it
+ * reads arrives through the Pick below, so the markup and its class names are unchanged.
+ */
+type PedigreeOffspringStripProps = Pick<
+  PedigreeScreenModel,
+  | 'handleDrillToAnimal'
+  | 'offspring'
+  | 'speciesProfile'
+>;
+
+export function PedigreeOffspringStrip(props: PedigreeOffspringStripProps) {
+  const { handleDrillToAnimal, offspring, speciesProfile } = props;
+  return (
+    <>
+      {/* Quick Offspring Jump Strip */}
+      {offspring.length > 0 && (
+        <div className="bg-[var(--workspace-surface)] border border-[var(--workspace-border)] rounded-2xl px-4 py-3 flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-[var(--workspace-muted)]">
+            {speciesProfile.offspringLabel} ({offspring.length}):
+          </span>
+          {offspring.map((kid) => (
+            <button
+              key={kid.id}
+              type="button"
+              onClick={() => handleDrillToAnimal(kid.id)}
+              className="min-h-[34px] px-3 py-1 rounded-full bg-[var(--workspace-accent-fill)] text-[var(--workspace-accent-on-fill)] font-medium whitespace-nowrap hover:opacity-95 transition-opacity ped-k"
+            >
+              {kid.sex === 'Female' ? '♀ ' : kid.sex === 'Male' ? '♂ ' : ''}
+              {kid.name} ({kid.tattoo})
+            </button>
+          ))}
+        </div>
+      )}
+
+    </>
+  );
+}
